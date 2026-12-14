@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Presentation · Study Time Estimator · Matthew Parker</title>
+<style>
+  :root {
+    --navy: #041e42;
+    --red: #c8102e;
+    --bg: #f6f7f9;
+    --text: #1d2330;
+    --muted: #5b6475;
+    --line: #dde1e8;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .slide {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 5vh 6vw;
+  }
+  .slide + .slide { border-top: 6px solid var(--navy); }
+  .top {
+    text-align: center;
+    border-bottom: 4px solid var(--red);
+    padding-bottom: 2.5vh;
+    margin-bottom: 4vh;
+  }
+  .top h1 {
+    margin: 0;
+    font-size: clamp(2.2rem, 5vw, 3.6rem);
+    color: var(--navy);
+  }
+  .top p {
+    margin: 6px 0 0;
+    font-size: clamp(1rem, 1.8vw, 1.3rem);
+    color: var(--muted);
+  }
+  .body {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 4vw;
+    align-items: center;
+  }
+  .problem h2 {
+    font-size: 0.95rem;
+    letter-spacing: 0.1em;
+    color: var(--red);
+    margin: 0 0 18px;
+  }
+  .line { margin-bottom: 26px; }
+  .line h3 {
+    margin: 0 0 6px;
+    font-size: clamp(1.15rem, 2vw, 1.5rem);
+    color: var(--navy);
+  }
+  .line p {
+    margin: 0;
+    font-size: clamp(1.05rem, 1.7vw, 1.3rem);
+  }
+  .placeholder { color: #8a8f99; font-style: italic; }
+  .cards { display: grid; gap: 22px; }
+  .card {
+    display: block;
+    text-decoration: none;
+    color: #fff;
+    background: var(--navy);
+    border-radius: 14px;
+    padding: 30px 28px;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(4, 30, 66, 0.25); }
+  .card.alt { background: var(--red); }
+  .card .title { font-size: clamp(1.4rem, 2.6vw, 2rem); font-weight: 800; }
+  .card .desc { margin-top: 6px; opacity: 0.9; font-size: clamp(0.95rem, 1.4vw, 1.1rem); }
+  .takeaways {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3vw;
+    align-content: center;
+  }
+  .takeaway {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-top: 6px solid var(--red);
+    border-radius: 12px;
+    padding: 26px 24px;
+  }
+  .takeaway h3 { margin: 0 0 10px; color: var(--navy); font-size: clamp(1.1rem, 1.8vw, 1.4rem); }
+  .takeaway p { margin: 0; font-size: clamp(1rem, 1.5vw, 1.2rem); }
+  .back {
+    margin-top: 4vh;
+    text-align: center;
+  }
+  .back a {
+    color: var(--navy);
+    font-weight: 700;
+    text-decoration: none;
+    border: 2px solid var(--navy);
+    padding: 10px 20px;
+    border-radius: 8px;
+  }
+  .back a:hover { background: var(--navy); color: #fff; }
+  @media (max-width: 760px) {
+    .body, .takeaways { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ SLIDE 1: LANDING ============ -->
+<section class="slide" id="home">
+  <div class="top">
+    <h1>Matthew Parker</h1>
+    <p>BMIS 235 · Final Project · Study Time Estimator</p>
+  </div>
+
+  <div class="body">
+    <div class="problem">
+      <h2>THE PROBLEM</h2>
+      <!-- Use the same three lines as your home page, word for word. -->
+      <div class="line">
+        <h3>The problem</h3>
+        <p class="placeholder">Your own words: what's slow, broken or missing, and for whom?</p>
+      </div>
+      <div class="line">
+        <h3>How I found it</h3>
+        <p class="placeholder">Your own words: what you noticed, and how you know it's real.</p>
+      </div>
+      <div class="line">
+        <h3>What "fixed" looks like</h3>
+        <p class="placeholder">Your own words: how you'd know your solution worked.</p>
+      </div>
+    </div>
+
+    <div class="cards">
+      <a class="card" href="index.html#solution">
+        <div class="title">The solution →</div>
+        <div class="desc">Opens the live Study Time Estimator. Show it working, then come back.</div>
+      </a>
+      <a class="card alt" href="#takeaways">
+        <div class="title">Takeaways →</div>
+        <div class="desc">What I learned, and what was hardest.</div>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SLIDE 2: TAKEAWAYS ============ -->
+<section class="slide" id="takeaways">
+  <div class="top">
+    <h1>Takeaways</h1>
+    <p>Matthew Parker</p>
+  </div>
+
+  <div class="takeaways">
+    <div class="takeaway">
+      <h3>What did this make me think?</h3>
+      <p class="placeholder">Your own words: what do you see differently now about the problem, or about building things?</p>
+    </div>
+    <div class="takeaway">
+      <h3>The biggest lesson</h3>
+      <p class="placeholder">Your own words: what would you tell someone starting this project tomorrow?</p>
+    </div>
+    <div class="takeaway">
+      <h3>The hardest part</h3>
+      <p class="placeholder">Your own words: what was hardest, and how did you get through it?</p>
+    </div>
+  </div>
+
+  <div class="back"><a href="#home">← Back to home</a></div>
+</section>
+
+</body>
+</html>
