@@ -120,12 +120,16 @@
   .known .ktrack { height: 26px; background: #fdecea; border-radius: 99px; overflow: hidden; }
   .known .kfill { height: 100%; width: 0; background: var(--good); border-radius: 99px; transition: width 0.8s ease; }
   .known .klegend { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
-  .typebox { display: flex; gap: 10px; }
-  .typebox input {
-    flex: 1; padding: 11px 12px; font: inherit;
-    border: 2px solid var(--line); border-radius: 8px;
+  .matchrow {
+    display: grid; grid-template-columns: 1fr 220px; gap: 6px 14px; align-items: center;
+    border: 2px solid var(--line); border-radius: 8px; padding: 12px 14px;
   }
-  .typebox input:focus { outline: none; border-color: var(--navy); }
+  .matchrow.correct { border-color: var(--good); background: #e8f5ec; }
+  .matchrow.wrong { border-color: var(--bad); background: #fdecea; }
+  .matchsel { width: 100%; }
+  .matchfix { grid-column: 1 / -1; font-size: 0.92rem; }
+  .matchfix:empty { display: none; }
+  @media (max-width: 600px) { .matchrow { grid-template-columns: 1fr; } }
   .planday { border: 1px solid var(--line); border-left: 5px solid var(--navy); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
   .planhead { display: flex; justify-content: space-between; font-weight: 700; color: var(--navy); }
   .planday ul { margin: 8px 0 0; padding-left: 20px; }
@@ -237,7 +241,7 @@
           <label for="answerMode">Answer style</label>
           <select id="answerMode">
             <option value="choice" selected>Multiple choice</option>
-            <option value="type">Type the answer (harder)</option>
+            <option value="match">Matching (match terms to definitions)</option>
           </select>
         </div>
       </div>
@@ -269,12 +273,9 @@
       <div class="bar"><div id="progressBar"></div></div>
       <div class="question" id="questionText"></div>
       <div class="options" id="options"></div>
-      <div id="typeBox" class="typebox hidden">
-        <input type="text" id="typeInput" autocomplete="off" placeholder="Type your answer and press Enter">
-        <button id="checkBtn">Check</button>
-      </div>
       <div class="feedback" id="feedback"></div>
       <div class="buttons">
+        <button id="checkBtn" class="hidden">Check my matches</button>
         <button id="nextBtn" class="hidden">Next question</button>
       </div>
     </div>
@@ -538,13 +539,13 @@
       var re = new RegExp("\\b" + answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b");
       var wrong = distractors(answer, pool, 3);
       if (wrong.length < 1) return null;
-      return { prompt: "Fill in the blank: " + sentence.replace(re, "_____"), answer: answer, options: shuffle([answer].concat(wrong)) };
+      return { prompt: "Fill in the blank: " + sentence.replace(re, "_____"), short: sentence.replace(re, "_____"), answer: answer, options: shuffle([answer].concat(wrong)) };
     }
     var qs = [];
     indexes.forEach(function (i) {
       var t = topics[i], q = null;
       if (t.type === "pair" && terms.length >= 3) {
-        q = { prompt: "Which term matches this definition? “" + t.def + "”", answer: t.term,
+        q = { prompt: "Which term matches this definition? “" + t.def + "”", short: t.def, answer: t.term,
               options: shuffle([t.term].concat(distractors(t.term, terms, 3))) };
       } else {
         q = cloze(t.type === "pair" ? t.term + " is " + t.def : t.text);
@@ -822,75 +823,125 @@
     state.index = 0;
     state.correct = 0;
     state.mode = $("answerMode").value;
+    state.rounds = state.mode === "match" ? buildRounds(state.questions) : null;
     state.missedOnly = !!missedOnly;
     showSection("quiz");
     renderQuestion();
   }
 
+  // Matching: groups of up to 4 questions with different answers
+  function buildRounds(qs) {
+    var rounds = [];
+    qs.forEach(function (q, i) {
+      var placed = false;
+      for (var r = 0; r < rounds.length && !placed; r++) {
+        var round = rounds[r];
+        if (round.length < 4 && !round.some(function (j) { return qs[j].answer.toLowerCase() === q.answer.toLowerCase(); })) {
+          round.push(i); placed = true;
+        }
+      }
+      if (!placed) rounds.push([i]);
+    });
+    // Fold a lone leftover question into another round so every round is a real match
+    if (rounds.length > 1 && rounds[rounds.length - 1].length === 1) {
+      var lone = rounds.pop()[0];
+      for (var r = 0; r < rounds.length; r++) {
+        if (!rounds[r].some(function (j) { return qs[j].answer.toLowerCase() === qs[lone].answer.toLowerCase(); })) { rounds[r].push(lone); lone = null; break; }
+      }
+      if (lone !== null) rounds.push([lone]);
+    }
+    return rounds;
+  }
+
   function renderQuestion() {
-    var q = state.questions[state.index], total = state.questions.length;
     state.answered = false;
-    $("progressText").textContent = className(state.current) + (state.missedOnly ? " · missed topics" : "") + " · Question " + (state.index + 1) + " of " + total;
-    $("progressBar").style.width = (state.index / total * 100) + "%";
-    $("questionText").textContent = q.prompt;
     $("feedback").textContent = "";
     $("nextBtn").classList.add("hidden");
+    $("checkBtn").classList.add("hidden");
     var box = $("options");
     box.innerHTML = "";
-    if (state.mode === "type") {
-      $("typeBox").classList.remove("hidden");
-      $("typeInput").value = "";
-      $("typeInput").disabled = false;
-      $("checkBtn").disabled = false;
-      $("typeInput").focus();
-    } else {
-      $("typeBox").classList.add("hidden");
-      q.options.forEach(function (opt) {
-        var b = document.createElement("button");
-        b.className = "option";
-        b.textContent = opt;
-        b.addEventListener("click", function () {
-          if (state.answered) return;
-          b.classList.add(opt === q.answer ? "correct" : "wrong");
-          Array.prototype.forEach.call(box.children, function (c) { if (c.textContent === q.answer) c.classList.add("correct"); });
-          record(opt === q.answer, false);
+    var label = className(state.current) + (state.missedOnly ? " · missed topics" : "");
+
+    if (state.mode === "match") {
+      var round = state.rounds[state.index], totalR = state.rounds.length;
+      $("progressText").textContent = label + " · Matching round " + (state.index + 1) + " of " + totalR;
+      $("progressBar").style.width = (state.index / totalR * 100) + "%";
+      $("questionText").textContent = "Match each one to the right term.";
+      var answers = shuffle(round.map(function (j) { return state.questions[j].answer; }));
+      round.forEach(function (j) {
+        var q = state.questions[j];
+        var row = document.createElement("div");
+        row.className = "matchrow";
+        row.innerHTML = '<div class="matchtext"></div><select class="matchsel"><option value="">Choose…</option></select><div class="matchfix"></div>';
+        row.querySelector(".matchtext").textContent = q.short || q.prompt;
+        var sel = row.querySelector(".matchsel");
+        answers.forEach(function (a) {
+          var o = document.createElement("option");
+          o.value = a; o.textContent = a;
+          sel.appendChild(o);
         });
-        box.appendChild(b);
+        row.dataset.q = j;
+        box.appendChild(row);
       });
+      $("checkBtn").classList.remove("hidden");
+      return;
     }
+
+    var q = state.questions[state.index], total = state.questions.length;
+    $("progressText").textContent = label + " · Question " + (state.index + 1) + " of " + total;
+    $("progressBar").style.width = (state.index / total * 100) + "%";
+    $("questionText").textContent = q.prompt;
+    q.options.forEach(function (opt) {
+      var b = document.createElement("button");
+      b.className = "option";
+      b.textContent = opt;
+      b.addEventListener("click", function () {
+        if (state.answered) return;
+        b.classList.add(opt === q.answer ? "correct" : "wrong");
+        Array.prototype.forEach.call(box.children, function (c) { if (c.textContent === q.answer) c.classList.add("correct"); });
+        record(opt === q.answer);
+      });
+      box.appendChild(b);
+    });
   }
 
-  function normalize(s) {
-    return s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\b(the|a|an)\b/g, " ").replace(/\s+/g, " ").trim();
-  }
-  function editDistance(a, b) {
-    var dp = [];
-    for (var i = 0; i <= a.length; i++) dp[i] = [i];
-    for (var j = 1; j <= b.length; j++) dp[0][j] = j;
-    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++)
-      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    return dp[a.length][b.length];
-  }
-  function checkTyped() {
+  function checkMatches() {
     if (state.answered) return;
-    var q = state.questions[state.index];
-    var got = normalize($("typeInput").value), want = normalize(q.answer);
-    if (!got) return;
-    var allowed = want.length >= 9 ? 2 : want.length >= 5 ? 1 : 0;
-    var dist = editDistance(got, want);
-    $("typeInput").disabled = true;
-    $("checkBtn").disabled = true;
-    record(dist <= allowed, dist > 0 && dist <= allowed);
+    var rows = $("options").querySelectorAll(".matchrow");
+    var unanswered = Array.prototype.some.call(rows, function (r) { return !r.querySelector(".matchsel").value; });
+    if (unanswered) {
+      $("feedback").innerHTML = '<span style="color:var(--muted)">Pick an answer for every row first.</span>';
+      return;
+    }
+    state.answered = true;
+    var right = 0;
+    Array.prototype.forEach.call(rows, function (row) {
+      var q = state.questions[+row.dataset.q], sel = row.querySelector(".matchsel");
+      var ok = sel.value === q.answer;
+      state.current.known[q.topic] = ok;
+      if (ok) { right++; state.correct++; row.classList.add("correct"); }
+      else {
+        row.classList.add("wrong");
+        row.querySelector(".matchfix").innerHTML = "Answer: <strong>" + escapeHtml(q.answer) + "</strong>";
+      }
+      sel.disabled = true;
+    });
+    $("feedback").innerHTML = right === rows.length
+      ? '<span style="color:var(--good)">All ' + right + ' correct!</span>'
+      : '<span style="color:' + (right ? "var(--text)" : "var(--bad)") + '">' + right + " of " + rows.length + " correct.</span>";
+    $("checkBtn").classList.add("hidden");
+    $("nextBtn").textContent = state.index + 1 < state.rounds.length ? "Next round" : "See my study time";
+    $("nextBtn").classList.remove("hidden");
+    $("nextBtn").focus();
   }
 
-  function record(right, closeEnough) {
+  function record(right) {
     var q = state.questions[state.index];
     state.answered = true;
     state.current.known[q.topic] = right;
     if (right) {
       state.correct++;
-      $("feedback").innerHTML = '<span style="color:var(--good)">Correct!</span>' +
-        (closeEnough ? " (Watch the spelling: <strong>" + escapeHtml(q.answer) + "</strong>)" : "");
+      $("feedback").innerHTML = '<span style="color:var(--good)">Correct!</span>';
     } else {
       $("feedback").innerHTML = '<span style="color:var(--bad)">Not quite.</span> The answer is <strong>' + escapeHtml(q.answer) + "</strong>.";
     }
@@ -901,7 +952,8 @@
 
   function next() {
     state.index++;
-    if (state.index < state.questions.length) renderQuestion();
+    var count = state.mode === "match" ? state.rounds.length : state.questions.length;
+    if (state.index < count) renderQuestion();
     else showResults();
   }
 
@@ -977,8 +1029,7 @@
   $("retryBtn").addEventListener("click", function () { start(state.current, false); });
   $("missedBtn").addEventListener("click", function () { start(state.current, true); });
   $("nextBtn").addEventListener("click", next);
-  $("checkBtn").addEventListener("click", checkTyped);
-  $("typeInput").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); checkTyped(); } });
+  $("checkBtn").addEventListener("click", checkMatches);
   $("missMin").addEventListener("change", function () { renderClassList(); renderFinals(); });
   $("reviewMin").addEventListener("change", function () { renderClassList(); renderFinals(); });
   $("clearHistory").addEventListener("click", function () {
