@@ -112,6 +112,27 @@
     border-radius: 8px;
   }
   .back a:hover { background: var(--navy); color: #fff; }
+  .nav {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    display: flex;
+    gap: 10px;
+    z-index: 10;
+  }
+  .nav button {
+    background: var(--navy);
+    color: #fff;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 8px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(4, 30, 66, 0.25);
+  }
+  .nav button:hover { opacity: 0.9; }
+  .nav button[hidden] { display: none; }
   @media (max-width: 760px) {
     .body, .takeaways { grid-template-columns: 1fr; }
   }
@@ -181,6 +202,45 @@
 
   <div class="back"><a href="#home">← Back to home</a></div>
 </section>
+
+<div class="nav">
+  <button id="prevBtn" hidden>← Previous</button>
+  <button id="nextBtn">Next slide →</button>
+</div>
+
+<script>
+  (function () {
+    var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+    var prev = document.getElementById("prevBtn");
+    var next = document.getElementById("nextBtn");
+
+    function current() {
+      var mid = window.scrollY + window.innerHeight / 2, idx = 0;
+      slides.forEach(function (s, i) { if (s.offsetTop <= mid) idx = i; });
+      return idx;
+    }
+    function go(i) {
+      i = Math.max(0, Math.min(slides.length - 1, i));
+      slides[i].scrollIntoView({ behavior: "smooth" });
+      history.replaceState(null, "", "#" + slides[i].id);
+    }
+    function update() {
+      var i = current();
+      prev.hidden = i === 0;
+      next.hidden = i === slides.length - 1;
+    }
+
+    next.addEventListener("click", function () { go(current() + 1); });
+    prev.addEventListener("click", function () { go(current() - 1); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); go(current() + 1); }
+      if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); go(current() - 1); }
+    });
+    window.addEventListener("scroll", update);
+    window.addEventListener("hashchange", update);
+    update();
+  })();
+</script>
 
 </body>
 </html>
