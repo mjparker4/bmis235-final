@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study Time Estimator</title>
+<style>
+  :root {
+    --navy: #041e42;
+    --red: #c8102e;
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --text: #1d2330;
+    --muted: #5b6475;
+    --line: #dde1e8;
+    --good: #1f7a3f;
+    --bad: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  header {
+    background: var(--navy);
+    color: #fff;
+    padding: 28px 20px;
+    text-align: center;
+  }
+  header h1 { margin: 0 0 6px; font-size: 1.9rem; }
+  header p { margin: 0; opacity: 0.85; }
+  main { max-width: 820px; margin: 0 auto; padding: 24px 16px 40px; }
+  section {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 22px 24px;
+    margin-bottom: 22px;
+  }
+  section > h2 {
+    margin-top: 0;
+    font-size: 1.05rem;
+    letter-spacing: 0.08em;
+    color: var(--red);
+  }
+  .placeholder {
+    background: #fff8e1;
+    border: 1px dashed #e0b400;
+    padding: 10px 12px;
+    border-radius: 6px;
+    color: #6b5500;
+  }
+  label { font-weight: 600; display: block; margin: 14px 0 6px; }
+  textarea {
+    width: 100%;
+    min-height: 200px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: inherit;
+    resize: vertical;
+  }
+  input[type="number"], input[type="date"], select {
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font: inherit;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; }
+  .row > div { flex: 1 1 160px; }
+  .row label { margin-top: 10px; }
+  .hint { color: var(--muted); font-size: 0.9rem; margin: 6px 0 0; }
+  button {
+    background: var(--navy);
+    color: #fff;
+    border: none;
+    padding: 11px 18px;
+    border-radius: 8px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { opacity: 0.9; }
+  button.secondary { background: #e7eaf0; color: var(--text); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .error { color: var(--bad); margin-top: 12px; font-weight: 600; }
+  .hidden { display: none; }
+  .progress { color: var(--muted); font-size: 0.9rem; margin-bottom: 8px; }
+  .bar { height: 8px; background: #e7eaf0; border-radius: 99px; overflow: hidden; margin-bottom: 18px; }
+  .bar > div { height: 100%; background: var(--red); width: 0; transition: width 0.3s; }
+  .question { font-size: 1.15rem; margin-bottom: 16px; }
+  .options { display: grid; gap: 10px; }
+  .option {
+    text-align: left;
+    background: #fff;
+    color: var(--text);
+    border: 2px solid var(--line);
+    font-weight: 500;
+  }
+  .option:hover { border-color: var(--navy); opacity: 1; }
+  .option.correct { border-color: var(--good); background: #e8f5ec; }
+  .option.wrong { border-color: var(--bad); background: #fdecea; }
+  .feedback { margin-top: 14px; font-weight: 600; }
+  .big { font-size: 2.4rem; font-weight: 800; color: var(--navy); margin: 4px 0; }
+  .stats { display: flex; flex-wrap: wrap; gap: 14px; margin: 16px 0; }
+  .stat {
+    flex: 1 1 150px;
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .stat .num { font-size: 1.5rem; font-weight: 700; }
+  .stat .lbl { color: var(--muted); font-size: 0.85rem; }
+  ul.missed li { margin-bottom: 8px; }
+  footer {
+    text-align: center;
+    padding: 22px;
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Study Time Estimator</h1>
+  <p>Paste your notes, take a quick quiz, and find out how long you actually need to study.</p>
+</header>
+
+<main>
+
+  <!-- ============ THE PROBLEM ============ -->
+  <section id="problem">
+    <h2>THE PROBLEM</h2>
+    <!-- Replace the three placeholder lines below with your own words (no AI). -->
+    <p><strong>The problem:</strong> <span class="placeholder">Write in your own words: what's slow, broken, or missing, and for whom?</span></p>
+    <p><strong>How I found it:</strong> <span class="placeholder">Write in your own words: what you noticed and how you know it's real.</span></p>
+    <p><strong>What "fixed" looks like:</strong> <span class="placeholder">Write in your own words: how you'd know the solution worked.</span></p>
+  </section>
+
+  <!-- ============ THE SOLUTION ============ -->
+  <section id="solution">
+    <h2>THE SOLUTION</h2>
+
+    <!-- Step 1: notes input -->
+    <div id="setup">
+      <p>Paste notes from your slides or study guide. Lines like <em>Term: definition</em> work best, but regular sentences work too.</p>
+
+      <label for="notes">Your notes</label>
+      <textarea id="notes" placeholder="Example:
+Asset: something the business owns that has future value
+Liability: an obligation the business owes to someone else
+The accounting equation states that assets equal liabilities plus equity."></textarea>
+
+      <label for="file">Or upload a text file (.txt or .md)</label>
+      <input type="file" id="file" accept=".txt,.md,text/plain">
+      <p class="hint">Tip: for PowerPoint slides, use File → Export → Outline/RTF or copy the text, then paste it above.</p>
+
+      <div class="row">
+        <div>
+          <label for="quizLength">Questions in the quiz</label>
+          <select id="quizLength">
+            <option value="10">10 (quick check)</option>
+            <option value="20" selected>20</option>
+            <option value="30">30</option>
+            <option value="all">All of them</option>
+          </select>
+        </div>
+        <div>
+          <label for="examDate">Exam date (optional)</label>
+          <input type="date" id="examDate">
+        </div>
+      </div>
+
+      <details style="margin-top:14px;">
+        <summary style="cursor:pointer;font-weight:600;">Estimate settings</summary>
+        <div class="row">
+          <div>
+            <label for="missMin">Minutes to learn a topic you missed</label>
+            <input type="number" id="missMin" value="6" min="1" max="60">
+          </div>
+          <div>
+            <label for="reviewMin">Minutes to review a topic you got right</label>
+            <input type="number" id="reviewMin" value="1" min="0" max="30" step="0.5">
+          </div>
+        </div>
+      </details>
+
+      <div class="buttons">
+        <button id="startBtn">Start quiz</button>
+        <button id="sampleBtn" class="secondary">Try sample notes</button>
+      </div>
+      <div id="setupError" class="error"></div>
+    </div>
+
+    <!-- Step 2: quiz -->
+    <div id="quiz" class="hidden">
+      <div class="progress" id="progressText"></div>
+      <div class="bar"><div id="progressBar"></div></div>
+      <div class="question" id="questionText"></div>
+      <div class="options" id="options"></div>
+      <div class="feedback" id="feedback"></div>
+      <div class="buttons">
+        <button id="nextBtn" class="hidden">Next question</button>
+      </div>
+    </div>
+
+    <!-- Step 3: results -->
+    <div id="results" class="hidden">
+      <p style="margin:0;color:var(--muted);">Estimated study time left</p>
+      <div class="big" id="timeTotal"></div>
+      <p id="summaryLine"></p>
+      <div class="stats">
+        <div class="stat"><div class="num" id="statScore"></div><div class="lbl">Quiz score</div></div>
+        <div class="stat"><div class="num" id="statTopics"></div><div class="lbl">Topics in your notes</div></div>
+        <div class="stat"><div class="num" id="statWeak"></div><div class="lbl">Topics you still need to learn (est.)</div></div>
+        <div class="stat hidden" id="perDayBox"><div class="num" id="statPerDay"></div><div class="lbl" id="perDayLbl">Per day until exam</div></div>
+      </div>
+      <div id="missedWrap">
+        <h3>Study these first</h3>
+        <ul class="missed" id="missedList"></ul>
+      </div>
+      <div class="buttons">
+        <button id="retryBtn">Retake with new questions</button>
+        <button id="newBtn" class="secondary">Use different notes</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DID IT WORK? ============ -->
+  <section id="did-it-work">
+    <h2>DID IT WORK?</h2>
+    <!-- Fill this in yourself after someone tests it. -->
+    <p class="placeholder">Write in your own words: who used it and how, whether it fixed the problem and how you know, and what you changed after testing.</p>
+  </section>
+
+</main>
+
+<footer>
+  Matthew Parker
+</footer>
+
+<script>
+(function () {
+  // ---------- Sample notes ----------
+  var SAMPLE = [
+    "Asset: a resource owned by a business that is expected to provide future benefit",
+    "Liability: an obligation the business owes to an outside party",
+    "Equity: the owner's claim on the assets after liabilities are paid",
+    "Revenue: money earned from selling goods or providing services",
+    "Expense: a cost used up in the process of earning revenue",
+    "Accounts receivable: money customers owe the business for sales on credit",
+    "Accounts payable: money the business owes suppliers for purchases on credit",
+    "Depreciation: spreading the cost of a long-term asset over its useful life",
+    "Accrual basis: recording revenue when earned and expenses when incurred",
+    "Journal entry: the record of a transaction showing debits and credits",
+    "The accounting equation states that assets equal liabilities plus equity.",
+    "Every journal entry must have total debits equal to total credits.",
+    "The income statement reports revenues and expenses over a period of time.",
+    "The balance sheet shows assets, liabilities, and equity at one point in time."
+  ].join("\n");
+
+  var STOPWORDS = ("about above after again against because been before being below between both could " +
+    "does doing during each from further have having into itself just more most other ought ours " +
+    "ourselves over same should some such than that their theirs them themselves then there these " +
+    "they this those through under until very were what when where which while whom with would your " +
+    "yours yourself also only used uses using must will shall many much make makes made called known " +
+    "often every another within without among include includes including").split(" ");
+
+  // ---------- Elements ----------
+  var $ = function (id) { return document.getElementById(id); };
+  var notesEl = $("notes");
+
+  var state = { topics: [], questions: [], index: 0, correct: 0, missed: [], answered: false };
+
+  // ---------- Helpers ----------
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function cleanWord(w) {
+    return w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
+  }
+
+  function isKeyword(w) {
+    var c = cleanWord(w);
+    return c.length >= 5 && !/^\d+$/.test(c) && STOPWORDS.indexOf(c.toLowerCase()) === -1;
+  }
+
+  function formatTime(min) {
+    min = Math.round(min);
+    if (min < 60) return min + " min";
+    var h = Math.floor(min / 60), m = min % 60;
+    return h + " hr" + (h > 1 ? "s" : "") + (m ? " " + m + " min" : "");
+  }
+
+  // ---------- Parse notes into topics ----------
+  function parseNotes(text) {
+    var topics = [];
+    var lines = text.split(/\r?\n/);
+    lines.forEach(function (raw) {
+      var line = raw.trim().replace(/^([-*•▪◦>]+|\d+[.)])\s*/, "").trim();
+      if (!line) return;
+
+      // Term: definition  (also "Term - definition", "Term — definition")
+      var m = line.match(/^(.{2,60}?)\s*(?::|\s[-–—]\s)\s*(.{8,})$/);
+      if (m && m[1].split(/\s+/).length <= 7) {
+        topics.push({ type: "pair", term: m[1].trim(), def: m[2].trim() });
+        return;
+      }
+
+      // Otherwise break into sentences
+      var sentences = line.split(/(?<=[.!?])\s+/);
+      sentences.forEach(function (s) {
+        s = s.trim();
+        if (s.split(/\s+/).length >= 6) topics.push({ type: "sentence", text: s });
+      });
+    });
+    return topics;
+  }
+
+  // ---------- Build questions ----------
+  function buildQuestions(topics) {
+    var terms = topics.filter(function (t) { return t.type === "pair"; }).map(function (t) { return t.term; });
+
+    // Keyword pool for fill-in-the-blank distractors
+    var pool = [];
+    topics.forEach(function (t) {
+      var words = (t.type === "pair" ? t.def : t.text).split(/\s+/);
+      words.forEach(function (w) {
+        if (isKeyword(w)) pool.push(cleanWord(w));
+      });
+    });
+
+    function distractors(answer, candidates, n) {
+      var seen = {}; seen[answer.toLowerCase()] = true;
+      var out = [];
+      shuffle(candidates).forEach(function (c) {
+        var k = c.toLowerCase();
+        if (out.length < n && !seen[k]) { seen[k] = true; out.push(c); }
+      });
+      return out;
+    }
+
+    function cloze(sentence, label) {
+      var words = sentence.split(/\s+/);
+      var candidates = words.filter(isKeyword).map(cleanWord);
+      if (!candidates.length) return null;
+      // Prefer the longest keyword (usually the most "content-heavy" word)
+      candidates.sort(function (a, b) { return b.length - a.length; });
+      var answer = candidates[Math.floor(Math.random() * Math.min(2, candidates.length))];
+      var re = new RegExp("\\b" + answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b");
+      var blanked = sentence.replace(re, "_____");
+      var wrong = distractors(answer, pool, 3);
+      if (wrong.length < 1) return null;
+      return {
+        prompt: "Fill in the blank: " + blanked,
+        answer: answer,
+        options: shuffle([answer].concat(wrong)),
+        topic: label || sentence
+      };
+    }
+
+    var qs = [];
+    topics.forEach(function (t) {
+      if (t.type === "pair" && terms.length >= 3) {
+        var wrong = distractors(t.term, terms, 3);
+        qs.push({
+          prompt: "Which term matches this definition? “" + t.def + "”",
+          answer: t.term,
+          options: shuffle([t.term].concat(wrong)),
+          topic: t.term + ": " + t.def
+        });
+      } else {
+        var sentence = t.type === "pair" ? t.term + " is " + t.def : t.text;
+        var q = cloze(sentence, t.type === "pair" ? t.term + ": " + t.def : t.text);
+        if (q) qs.push(q);
+      }
+    });
+    return qs;
+  }
+
+  // ---------- Quiz flow ----------
+  function showSection(id) {
+    ["setup", "quiz", "results"].forEach(function (s) {
+      $(s).classList.toggle("hidden", s !== id);
+    });
+  }
+
+  function start() {
+    $("setupError").textContent = "";
+    var topics = parseNotes(notesEl.value);
+    if (topics.length < 4) {
+      $("setupError").textContent = "Add a few more notes. I need at least 4 terms or full sentences to build a quiz.";
+      return;
+    }
+    var all = buildQuestions(topics);
+    if (all.length < 3) {
+      $("setupError").textContent = "I couldn't build enough questions from these notes. Try the “Term: definition” format.";
+      return;
+    }
+    var len = $("quizLength").value;
+    var n = len === "all" ? all.length : Math.min(parseInt(len, 10), all.length);
+
+    state.topics = topics;
+    state.questions = shuffle(all).slice(0, n);
+    state.index = 0;
+    state.correct = 0;
+    state.missed = [];
+    showSection("quiz");
+    renderQuestion();
+  }
+
+  function renderQuestion() {
+    var q = state.questions[state.index];
+    var total = state.questions.length;
+    state.answered = false;
+    $("progressText").textContent = "Question " + (state.index + 1) + " of " + total;
+    $("progressBar").style.width = (state.index / total * 100) + "%";
+    $("questionText").textContent = q.prompt;
+    $("feedback").textContent = "";
+    $("nextBtn").classList.add("hidden");
+
+    var box = $("options");
+    box.innerHTML = "";
+    q.options.forEach(function (opt) {
+      var b = document.createElement("button");
+      b.className = "option";
+      b.textContent = opt;
+      b.addEventListener("click", function () { choose(b, opt); });
+      box.appendChild(b);
+    });
+  }
+
+  function choose(btn, opt) {
+    if (state.answered) return;
+    state.answered = true;
+    var q = state.questions[state.index];
+    var right = opt === q.answer;
+    if (right) {
+      state.correct++;
+      btn.classList.add("correct");
+      $("feedback").innerHTML = '<span style="color:var(--good)">Correct!</span>';
+    } else {
+      btn.classList.add("wrong");
+      state.missed.push(q.topic);
+      Array.prototype.forEach.call($("options").children, function (b) {
+        if (b.textContent === q.answer) b.classList.add("correct");
+      });
+      $("feedback").innerHTML = '<span style="color:var(--bad)">Not quite.</span> The answer is <strong>' + escapeHtml(q.answer) + "</strong>.";
+    }
+    $("nextBtn").textContent = state.index + 1 < state.questions.length ? "Next question" : "See my study time";
+    $("nextBtn").classList.remove("hidden");
+  }
+
+  function next() {
+    state.index++;
+    if (state.index < state.questions.length) renderQuestion();
+    else showResults();
+  }
+
+  // ---------- Estimate ----------
+  function showResults() {
+    var asked = state.questions.length;
+    var pct = state.correct / asked;
+    var totalTopics = state.topics.length;
+
+    var missMin = Math.max(0, parseFloat($("missMin").value) || 6);
+    var reviewMin = Math.max(0, parseFloat($("reviewMin").value) || 0);
+
+    // Extrapolate quiz accuracy to every topic in the notes
+    var weak = Math.round(totalTopics * (1 - pct));
+    var strong = totalTopics - weak;
+    var minutes = weak * missMin + strong * reviewMin;
+
+    $("timeTotal").textContent = formatTime(minutes);
+    $("statScore").textContent = state.correct + "/" + asked + " (" + Math.round(pct * 100) + "%)";
+    $("statTopics").textContent = totalTopics;
+    $("statWeak").textContent = weak;
+
+    var msg;
+    if (pct >= 0.9) msg = "You know this material well. A quick review should do it.";
+    else if (pct >= 0.7) msg = "You're close. Focus on the topics below and you'll be in good shape.";
+    else if (pct >= 0.5) msg = "You know about half of this. Spread your study time over a few sessions.";
+    else msg = "Most of this is still new. Start early and break it into short sessions.";
+    $("summaryLine").textContent = "You know about " + Math.round(pct * 100) + "% of this material. " + msg;
+
+    // Per-day breakdown if an exam date was entered
+    var perDayBox = $("perDayBox");
+    perDayBox.classList.add("hidden");
+    var dateVal = $("examDate").value;
+    if (dateVal) {
+      var today = new Date(); today.setHours(0, 0, 0, 0);
+      var exam = new Date(dateVal + "T00:00:00");
+      var days = Math.round((exam - today) / 86400000);
+      if (days > 0) {
+        $("statPerDay").textContent = formatTime(minutes / days);
+        $("perDayLbl").textContent = "Per day for " + days + " day" + (days > 1 ? "s" : "") + " until exam";
+        perDayBox.classList.remove("hidden");
+      } else if (days === 0) {
+        $("statPerDay").textContent = "Today";
+        $("perDayLbl").textContent = "Your exam is today";
+        perDayBox.classList.remove("hidden");
+      }
+    }
+
+    var list = $("missedList");
+    list.innerHTML = "";
+    if (state.missed.length) {
+      $("missedWrap").classList.remove("hidden");
+      state.missed.forEach(function (t) {
+        var li = document.createElement("li");
+        li.textContent = t;
+        list.appendChild(li);
+      });
+    } else {
+      $("missedWrap").classList.add("hidden");
+    }
+
+    $("progressBar").style.width = "100%";
+    showSection("results");
+  }
+
+  // ---------- Events ----------
+  $("startBtn").addEventListener("click", start);
+  $("sampleBtn").addEventListener("click", function () { notesEl.value = SAMPLE; });
+  $("nextBtn").addEventListener("click", next);
+  $("retryBtn").addEventListener("click", start);
+  $("newBtn").addEventListener("click", function () { showSection("setup"); });
+  $("file").addEventListener("change", function (e) {
+    var f = e.target.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { notesEl.value = reader.result; };
+    reader.readAsText(f);
+  });
+})();
+</script>
+</body>
+</html>
