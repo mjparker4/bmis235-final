@@ -115,6 +115,22 @@
   .stat .num { font-size: 1.5rem; font-weight: 700; }
   .stat .lbl { color: var(--muted); font-size: 0.85rem; }
   ul.missed li { margin-bottom: 8px; }
+  .known { margin: 18px 0 8px; }
+  .known .klabel { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 6px; }
+  .known .ktrack { height: 26px; background: #fdecea; border-radius: 99px; overflow: hidden; }
+  .known .kfill { height: 100%; width: 0; background: var(--good); border-radius: 99px; transition: width 0.8s ease; }
+  .known .klegend { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
+  .history { margin: 10px 0 6px; }
+  .hrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.9rem; }
+  .hrow .hlabel { width: 120px; color: var(--muted); flex-shrink: 0; }
+  .hrow .htrack { flex: 1; background: #e7eaf0; border-radius: 6px; height: 22px; overflow: hidden; }
+  .hrow .hfill { height: 100%; background: var(--navy); border-radius: 6px; }
+  .hrow.latest .hfill { background: var(--red); }
+  .hrow .hval { width: 150px; text-align: right; flex-shrink: 0; }
+  .change { font-weight: 700; margin: 6px 0 12px; }
+  .change.good { color: var(--good); }
+  .change.bad { color: var(--bad); }
+  .linkbtn { background: none; color: var(--muted); padding: 0; font-weight: 500; text-decoration: underline; font-size: 0.85rem; }
   footer {
     text-align: center;
     padding: 22px;
@@ -215,6 +231,11 @@ The accounting equation states that assets equal liabilities plus equity."></tex
       <p style="margin:0;color:var(--muted);">Estimated study time left</p>
       <div class="big" id="timeTotal"></div>
       <p id="summaryLine"></p>
+      <div class="known">
+        <div class="klabel"><span>Concepts you know</span><span id="knownPct"></span></div>
+        <div class="ktrack"><div class="kfill" id="knownFill"></div></div>
+        <div class="klegend"><span id="knownCount"></span><span id="unknownCount"></span></div>
+      </div>
       <div class="stats">
         <div class="stat"><div class="num" id="statScore"></div><div class="lbl">Quiz score</div></div>
         <div class="stat"><div class="num" id="statTopics"></div><div class="lbl">Topics in your notes</div></div>
@@ -224,6 +245,12 @@ The accounting equation states that assets equal liabilities plus equity."></tex
       <div id="missedWrap">
         <h3>Study these first</h3>
         <ul class="missed" id="missedList"></ul>
+      </div>
+      <div id="progressWrap" class="hidden">
+        <h3>Your progress on these notes</h3>
+        <div class="change" id="changeLine"></div>
+        <div class="history" id="historyList"></div>
+        <button class="linkbtn" id="clearHistory">Clear my history for these notes</button>
       </div>
       <div class="buttons">
         <button id="retryBtn">Retake with new questions</button>
@@ -308,6 +335,69 @@ The accounting equation states that assets equal liabilities plus equity."></tex
     if (min < 60) return min + " min";
     var h = Math.floor(min / 60), m = min % 60;
     return h + " hr" + (h > 1 ? "s" : "") + (m ? " " + m + " min" : "");
+  }
+
+  // ---------- Estimate (shared by live update and results) ----------
+  function estimate(correct, asked) {
+    var pct = asked ? correct / asked : 0;
+    var totalTopics = state.topics.length;
+    var missMin = Math.max(0, parseFloat($("missMin").value) || 6);
+    var reviewMin = Math.max(0, parseFloat($("reviewMin").value) || 0);
+    var weak = Math.round(totalTopics * (1 - pct));
+    var strong = totalTopics - weak;
+    return { pct: pct, weak: weak, minutes: weak * missMin + strong * reviewMin };
+  }
+
+  // ---------- Progress history (saved in this browser) ----------
+  function notesKey() {
+    var s = notesEl.value.trim(), h = 0;
+    for (var i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; }
+    return "ste-history-" + h;
+  }
+  function loadHistory() {
+    try { return JSON.parse(localStorage.getItem(notesKey())) || []; } catch (e) { return []; }
+  }
+  function saveHistory(list) {
+    try { localStorage.setItem(notesKey(), JSON.stringify(list.slice(-10))); } catch (e) {}
+  }
+
+  function renderProgress(list) {
+    var wrap = $("progressWrap");
+    if (list.length < 2) {
+      wrap.classList.remove("hidden");
+      $("changeLine").className = "change";
+      $("changeLine").textContent = "This is your first attempt on these notes. Retake the quiz later and you'll see your progress here.";
+      $("historyList").innerHTML = "";
+      return;
+    }
+    wrap.classList.remove("hidden");
+    var last = list[list.length - 1], before = list[list.length - 2];
+    var diff = Math.round(before.minutes - last.minutes);
+    var line = $("changeLine");
+    if (diff > 0) {
+      line.className = "change good";
+      line.textContent = "Down " + formatTime(diff) + " since last time (" + before.pct + "% → " + last.pct + "% correct).";
+    } else if (diff < 0) {
+      line.className = "change bad";
+      line.textContent = "Up " + formatTime(-diff) + " since last time (" + before.pct + "% → " + last.pct + "% correct). Review the topics above.";
+    } else {
+      line.className = "change";
+      line.textContent = "Same as last time (" + last.pct + "% correct).";
+    }
+
+    var box = $("historyList");
+    box.innerHTML = "";
+    list.forEach(function (h, i) {
+      var row = document.createElement("div");
+      row.className = "hrow" + (i === list.length - 1 ? " latest" : "");
+      var d = new Date(h.at);
+      var label = (i === list.length - 1 ? "Now" : "Try " + (i + 1)) + " · " + (d.getMonth() + 1) + "/" + d.getDate();
+      row.innerHTML = '<div class="hlabel"></div><div class="htrack"><div class="hfill"></div></div><div class="hval"></div>';
+      row.querySelector(".hlabel").textContent = label;
+      row.querySelector(".hfill").style.width = Math.max(2, h.pct) + "%";
+      row.querySelector(".hval").textContent = h.pct + "% · " + formatTime(h.minutes) + " left";
+      box.appendChild(row);
+    });
   }
 
   // ---------- Parse notes into topics ----------
@@ -478,21 +568,29 @@ The accounting equation states that assets equal liabilities plus equity."></tex
   // ---------- Estimate ----------
   function showResults() {
     var asked = state.questions.length;
-    var pct = state.correct / asked;
     var totalTopics = state.topics.length;
 
-    var missMin = Math.max(0, parseFloat($("missMin").value) || 6);
-    var reviewMin = Math.max(0, parseFloat($("reviewMin").value) || 0);
-
     // Extrapolate quiz accuracy to every topic in the notes
-    var weak = Math.round(totalTopics * (1 - pct));
-    var strong = totalTopics - weak;
-    var minutes = weak * missMin + strong * reviewMin;
+    var est = estimate(state.correct, asked);
+    var pct = est.pct, weak = est.weak, minutes = est.minutes;
+
+    // Save this attempt and show progress over time
+    var history = loadHistory();
+    history.push({ at: Date.now(), pct: Math.round(pct * 100), minutes: Math.round(minutes) });
+    saveHistory(history);
+    renderProgress(history.slice(-10));
 
     $("timeTotal").textContent = formatTime(minutes);
     $("statScore").textContent = state.correct + "/" + asked + " (" + Math.round(pct * 100) + "%)";
     $("statTopics").textContent = totalTopics;
     $("statWeak").textContent = weak;
+
+    var knownPct = Math.round(pct * 100);
+    $("knownPct").textContent = knownPct + "%";
+    $("knownCount").textContent = (totalTopics - weak) + " of " + totalTopics + " concepts known";
+    $("unknownCount").textContent = weak + " still to learn";
+    $("knownFill").style.width = "0";
+    setTimeout(function () { $("knownFill").style.width = knownPct + "%"; }, 50);
 
     var msg;
     if (pct >= 0.9) msg = "You know this material well. A quick review should do it.";
@@ -543,6 +641,10 @@ The accounting equation states that assets equal liabilities plus equity."></tex
   $("nextBtn").addEventListener("click", next);
   $("retryBtn").addEventListener("click", start);
   $("newBtn").addEventListener("click", function () { showSection("setup"); });
+  $("clearHistory").addEventListener("click", function () {
+    try { localStorage.removeItem(notesKey()); } catch (e) {}
+    $("progressWrap").classList.add("hidden");
+  });
   $("file").addEventListener("change", function (e) {
     var f = e.target.files[0];
     if (!f) return;
