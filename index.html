@@ -120,6 +120,19 @@
   .known .ktrack { height: 26px; background: #fdecea; border-radius: 99px; overflow: hidden; }
   .known .kfill { height: 100%; width: 0; background: var(--good); border-radius: 99px; transition: width 0.8s ease; }
   .known .klegend { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
+  .typebox { display: flex; gap: 10px; }
+  .typebox input {
+    flex: 1; padding: 11px 12px; font: inherit;
+    border: 2px solid var(--line); border-radius: 8px;
+  }
+  .typebox input:focus { outline: none; border-color: var(--navy); }
+  .planday { border: 1px solid var(--line); border-left: 5px solid var(--navy); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+  .planday:last-child { border-left-color: var(--good); }
+  .planhead { display: flex; justify-content: space-between; font-weight: 700; color: var(--navy); }
+  .planday ul { margin: 8px 0 0; padding-left: 20px; }
+  .planday li { margin-bottom: 4px; }
+  .tag { font-size: 0.75rem; background: #e7eaf0; color: var(--muted); padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+  .planreview { margin: 8px 0 0; color: var(--muted); }
   .history { margin: 10px 0 6px; }
   .hrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.9rem; }
   .hrow .hlabel { width: 120px; color: var(--muted); flex-shrink: 0; }
@@ -165,17 +178,17 @@
 
     <!-- Step 1: notes input -->
     <div id="setup">
-      <p>Paste notes from your slides or study guide. Lines like <em>Term: definition</em> work best, but regular sentences work too.</p>
+      <p>Upload your slides or paste your notes. Lines like <em>Term: definition</em> work best, but regular sentences work too.</p>
+
+      <label for="file">Upload slides or notes (.pdf, .pptx, .txt)</label>
+      <input type="file" id="file" accept=".pdf,.pptx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain">
+      <p class="hint" id="fileStatus">The text from your file shows up in the box below, so you can check it or trim it before you start.</p>
 
       <label for="notes">Your notes</label>
       <textarea id="notes" placeholder="Example:
 Asset: something the business owns that has future value
 Liability: an obligation the business owes to someone else
 The accounting equation states that assets equal liabilities plus equity."></textarea>
-
-      <label for="file">Or upload a text file (.txt or .md)</label>
-      <input type="file" id="file" accept=".txt,.md,text/plain">
-      <p class="hint">Tip: for PowerPoint slides, use File → Export → Outline/RTF or copy the text, then paste it above.</p>
 
       <div class="row">
         <div>
@@ -188,7 +201,14 @@ The accounting equation states that assets equal liabilities plus equity."></tex
           </select>
         </div>
         <div>
-          <label for="examDate">Exam date (optional)</label>
+          <label for="answerMode">Answer style</label>
+          <select id="answerMode">
+            <option value="choice" selected>Multiple choice</option>
+            <option value="type">Type the answer (harder)</option>
+          </select>
+        </div>
+        <div>
+          <label for="examDate">Exam date (for a study plan)</label>
           <input type="date" id="examDate">
         </div>
       </div>
@@ -220,6 +240,10 @@ The accounting equation states that assets equal liabilities plus equity."></tex
       <div class="bar"><div id="progressBar"></div></div>
       <div class="question" id="questionText"></div>
       <div class="options" id="options"></div>
+      <div id="typeBox" class="typebox hidden">
+        <input type="text" id="typeInput" autocomplete="off" placeholder="Type your answer and press Enter">
+        <button id="checkBtn">Check</button>
+      </div>
       <div class="feedback" id="feedback"></div>
       <div class="buttons">
         <button id="nextBtn" class="hidden">Next question</button>
@@ -237,24 +261,32 @@ The accounting equation states that assets equal liabilities plus equity."></tex
         <div class="klegend"><span id="knownCount"></span><span id="unknownCount"></span></div>
       </div>
       <div class="stats">
-        <div class="stat"><div class="num" id="statScore"></div><div class="lbl">Quiz score</div></div>
+        <div class="stat"><div class="num" id="statScore"></div><div class="lbl" id="statScoreLbl">Quiz score</div></div>
         <div class="stat"><div class="num" id="statTopics"></div><div class="lbl">Topics in your notes</div></div>
         <div class="stat"><div class="num" id="statWeak"></div><div class="lbl">Topics you still need to learn (est.)</div></div>
-        <div class="stat hidden" id="perDayBox"><div class="num" id="statPerDay"></div><div class="lbl" id="perDayLbl">Per day until exam</div></div>
       </div>
+
+      <div class="buttons" style="margin-top:0;">
+        <button id="missedBtn">Quiz me on what I missed</button>
+        <button id="retryBtn" class="secondary">Retake with new questions</button>
+        <button id="newBtn" class="secondary">Use different notes</button>
+      </div>
+
       <div id="missedWrap">
         <h3>Study these first</h3>
         <ul class="missed" id="missedList"></ul>
       </div>
+
+      <div id="planWrap">
+        <h3>Your study plan</h3>
+        <div id="planBody"></div>
+      </div>
+
       <div id="progressWrap" class="hidden">
         <h3>Your progress on these notes</h3>
         <div class="change" id="changeLine"></div>
         <div class="history" id="historyList"></div>
         <button class="linkbtn" id="clearHistory">Clear my history for these notes</button>
-      </div>
-      <div class="buttons">
-        <button id="retryBtn">Retake with new questions</button>
-        <button id="newBtn" class="secondary">Use different notes</button>
       </div>
     </div>
   </section>
@@ -272,6 +304,8 @@ The accounting equation states that assets equal liabilities plus equity."></tex
   Matthew Parker
 </footer>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 (function () {
   // ---------- Sample notes ----------
@@ -299,11 +333,11 @@ The accounting equation states that assets equal liabilities plus equity."></tex
     "yours yourself also only used uses using must will shall many much make makes made called known " +
     "often every another within without among include includes including").split(" ");
 
-  // ---------- Elements ----------
   var $ = function (id) { return document.getElementById(id); };
   var notesEl = $("notes");
 
-  var state = { topics: [], questions: [], index: 0, correct: 0, missed: [], answered: false };
+  // known: topic index -> true/false, the latest result for each topic quizzed on these notes
+  var state = { topics: [], notesText: "", known: {}, questions: [], index: 0, correct: 0, answered: false, mode: "choice", missedOnly: false };
 
   // ---------- Helpers ----------
   function shuffle(arr) {
@@ -314,126 +348,108 @@ The accounting equation states that assets equal liabilities plus equity."></tex
     }
     return a;
   }
-
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-
-  function cleanWord(w) {
-    return w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
-  }
-
+  function cleanWord(w) { return w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, ""); }
   function isKeyword(w) {
     var c = cleanWord(w);
     return c.length >= 5 && !/^\d+$/.test(c) && STOPWORDS.indexOf(c.toLowerCase()) === -1;
   }
-
   function formatTime(min) {
     min = Math.round(min);
     if (min < 60) return min + " min";
     var h = Math.floor(min / 60), m = min % 60;
     return h + " hr" + (h > 1 ? "s" : "") + (m ? " " + m + " min" : "");
   }
-
-  // ---------- Estimate (shared by live update and results) ----------
-  function estimate(correct, asked) {
-    var pct = asked ? correct / asked : 0;
-    var totalTopics = state.topics.length;
-    var missMin = Math.max(0, parseFloat($("missMin").value) || 6);
-    var reviewMin = Math.max(0, parseFloat($("reviewMin").value) || 0);
-    var weak = Math.round(totalTopics * (1 - pct));
-    var strong = totalTopics - weak;
-    return { pct: pct, weak: weak, minutes: weak * missMin + strong * reviewMin };
+  function settings() {
+    return {
+      miss: Math.max(0, parseFloat($("missMin").value) || 6),
+      review: Math.max(0, parseFloat($("reviewMin").value) || 0)
+    };
   }
 
-  // ---------- Progress history (saved in this browser) ----------
-  function notesKey() {
-    var s = notesEl.value.trim(), h = 0;
-    for (var i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; }
-    return "ste-history-" + h;
-  }
-  function loadHistory() {
-    try { return JSON.parse(localStorage.getItem(notesKey())) || []; } catch (e) { return []; }
-  }
-  function saveHistory(list) {
-    try { localStorage.setItem(notesKey(), JSON.stringify(list.slice(-10))); } catch (e) {}
+  // ---------- Reading uploaded files ----------
+  function readPdf(file) {
+    if (!window.pdfjsLib) return Promise.reject(new Error("The PDF reader didn't load. Check your internet connection and try again."));
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    return file.arrayBuffer().then(function (buf) {
+      return pdfjsLib.getDocument({ data: buf }).promise;
+    }).then(function (pdf) {
+      var pages = [];
+      for (var i = 1; i <= pdf.numPages; i++) pages.push(i);
+      return Promise.all(pages.map(function (n) {
+        return pdf.getPage(n).then(function (p) { return p.getTextContent(); }).then(function (tc) {
+          var out = "";
+          tc.items.forEach(function (it) { out += it.str + (it.hasEOL ? "\n" : " "); });
+          return out;
+        });
+      }));
+    }).then(function (texts) { return texts.join("\n"); });
   }
 
-  function renderProgress(list) {
-    var wrap = $("progressWrap");
-    if (list.length < 2) {
-      wrap.classList.remove("hidden");
-      $("changeLine").className = "change";
-      $("changeLine").textContent = "This is your first attempt on these notes. Retake the quiz later and you'll see your progress here.";
-      $("historyList").innerHTML = "";
-      return;
-    }
-    wrap.classList.remove("hidden");
-    var last = list[list.length - 1], before = list[list.length - 2];
-    var diff = Math.round(before.minutes - last.minutes);
-    var line = $("changeLine");
-    if (diff > 0) {
-      line.className = "change good";
-      line.textContent = "Down " + formatTime(diff) + " since last time (" + before.pct + "% → " + last.pct + "% correct).";
-    } else if (diff < 0) {
-      line.className = "change bad";
-      line.textContent = "Up " + formatTime(-diff) + " since last time (" + before.pct + "% → " + last.pct + "% correct). Review the topics above.";
-    } else {
-      line.className = "change";
-      line.textContent = "Same as last time (" + last.pct + "% correct).";
-    }
-
-    var box = $("historyList");
-    box.innerHTML = "";
-    list.forEach(function (h, i) {
-      var row = document.createElement("div");
-      row.className = "hrow" + (i === list.length - 1 ? " latest" : "");
-      var d = new Date(h.at);
-      var label = (i === list.length - 1 ? "Now" : "Try " + (i + 1)) + " · " + (d.getMonth() + 1) + "/" + d.getDate();
-      row.innerHTML = '<div class="hlabel"></div><div class="htrack"><div class="hfill"></div></div><div class="hval"></div>';
-      row.querySelector(".hlabel").textContent = label;
-      row.querySelector(".hfill").style.width = Math.max(2, h.pct) + "%";
-      row.querySelector(".hval").textContent = h.pct + "% · " + formatTime(h.minutes) + " left";
-      box.appendChild(row);
+  function readPptx(file) {
+    if (!window.JSZip) return Promise.reject(new Error("The PowerPoint reader didn't load. Check your internet connection and try again."));
+    return JSZip.loadAsync(file).then(function (zip) {
+      var names = Object.keys(zip.files).filter(function (n) { return /^ppt\/slides\/slide\d+\.xml$/.test(n); });
+      names.sort(function (a, b) { return parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10); });
+      return Promise.all(names.map(function (n) { return zip.file(n).async("string"); }));
+    }).then(function (xmls) {
+      var parser = new DOMParser();
+      return xmls.map(function (xml) {
+        var doc = parser.parseFromString(xml, "application/xml");
+        var paras = doc.getElementsByTagNameNS("*", "p");
+        var lines = [];
+        for (var i = 0; i < paras.length; i++) {
+          var runs = paras[i].getElementsByTagNameNS("*", "t"), line = "";
+          for (var j = 0; j < runs.length; j++) line += runs[j].textContent;
+          if (line.trim()) lines.push(line.trim());
+        }
+        return lines.join("\n");
+      }).join("\n");
     });
+  }
+
+  // Slide text often breaks one sentence across lines; join short pieces back together
+  function tidyExtracted(text) {
+    var lines = text.split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+    var out = [];
+    lines.forEach(function (l) {
+      var prev = out[out.length - 1];
+      var looksLikeTerm = /^.{2,60}?\s*(?::|\s[-–—]\s)\s*.{8,}$/.test(l);
+      if (prev && !looksLikeTerm && !/[.!?:]$/.test(prev) && /^[a-z(]/.test(l)) out[out.length - 1] = prev + " " + l;
+      else out.push(l);
+    });
+    return out.join("\n");
   }
 
   // ---------- Parse notes into topics ----------
   function parseNotes(text) {
     var topics = [];
-    var lines = text.split(/\r?\n/);
-    lines.forEach(function (raw) {
+    text.split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim().replace(/^([-*•▪◦>]+|\d+[.)])\s*/, "").trim();
       if (!line) return;
-
-      // Term: definition  (also "Term - definition", "Term — definition")
       var m = line.match(/^(.{2,60}?)\s*(?::|\s[-–—]\s)\s*(.{8,})$/);
       if (m && m[1].split(/\s+/).length <= 7) {
-        topics.push({ type: "pair", term: m[1].trim(), def: m[2].trim() });
+        topics.push({ type: "pair", term: m[1].trim(), def: m[2].trim(), label: m[1].trim() + ": " + m[2].trim() });
         return;
       }
-
-      // Otherwise break into sentences
-      var sentences = line.split(/(?<=[.!?])\s+/);
-      sentences.forEach(function (s) {
+      line.split(/(?<=[.!?])\s+/).forEach(function (s) {
         s = s.trim();
-        if (s.split(/\s+/).length >= 6) topics.push({ type: "sentence", text: s });
+        if (s.split(/\s+/).length >= 6) topics.push({ type: "sentence", text: s, label: s });
       });
     });
     return topics;
   }
 
-  // ---------- Build questions ----------
-  function buildQuestions(topics) {
+  // ---------- Build questions for a set of topic indexes ----------
+  function buildQuestions(topics, indexes) {
     var terms = topics.filter(function (t) { return t.type === "pair"; }).map(function (t) { return t.term; });
-
-    // Keyword pool for fill-in-the-blank distractors
     var pool = [];
     topics.forEach(function (t) {
-      var words = (t.type === "pair" ? t.def : t.text).split(/\s+/);
-      words.forEach(function (w) {
+      (t.type === "pair" ? t.def : t.text).split(/\s+/).forEach(function (w) {
         if (isKeyword(w)) pool.push(cleanWord(w));
       });
     });
@@ -448,80 +464,191 @@ The accounting equation states that assets equal liabilities plus equity."></tex
       return out;
     }
 
-    function cloze(sentence, label) {
-      var words = sentence.split(/\s+/);
-      var candidates = words.filter(isKeyword).map(cleanWord);
+    function cloze(sentence) {
+      var candidates = sentence.split(/\s+/).filter(isKeyword).map(cleanWord);
       if (!candidates.length) return null;
-      // Prefer the longest keyword (usually the most "content-heavy" word)
       candidates.sort(function (a, b) { return b.length - a.length; });
       var answer = candidates[Math.floor(Math.random() * Math.min(2, candidates.length))];
       var re = new RegExp("\\b" + answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b");
-      var blanked = sentence.replace(re, "_____");
       var wrong = distractors(answer, pool, 3);
       if (wrong.length < 1) return null;
-      return {
-        prompt: "Fill in the blank: " + blanked,
-        answer: answer,
-        options: shuffle([answer].concat(wrong)),
-        topic: label || sentence
-      };
+      return { prompt: "Fill in the blank: " + sentence.replace(re, "_____"), answer: answer, options: shuffle([answer].concat(wrong)) };
     }
 
     var qs = [];
-    topics.forEach(function (t) {
+    indexes.forEach(function (i) {
+      var t = topics[i], q = null;
       if (t.type === "pair" && terms.length >= 3) {
-        var wrong = distractors(t.term, terms, 3);
-        qs.push({
+        q = {
           prompt: "Which term matches this definition? “" + t.def + "”",
           answer: t.term,
-          options: shuffle([t.term].concat(wrong)),
-          topic: t.term + ": " + t.def
-        });
+          options: shuffle([t.term].concat(distractors(t.term, terms, 3)))
+        };
       } else {
-        var sentence = t.type === "pair" ? t.term + " is " + t.def : t.text;
-        var q = cloze(sentence, t.type === "pair" ? t.term + ": " + t.def : t.text);
-        if (q) qs.push(q);
+        q = cloze(t.type === "pair" ? t.term + " is " + t.def : t.text);
       }
+      if (q) { q.topic = i; qs.push(q); }
     });
     return qs;
   }
 
-  // ---------- Quiz flow ----------
-  function showSection(id) {
-    ["setup", "quiz", "results"].forEach(function (s) {
-      $(s).classList.toggle("hidden", s !== id);
+  // ---------- Estimate ----------
+  // Quizzed topics use their actual result. Topics not quizzed yet are
+  // estimated from your accuracy on the ones you were asked.
+  function estimate() {
+    var s = settings(), total = state.topics.length;
+    var asked = Object.keys(state.known), knownCount = 0, missed = [], unasked = [];
+    asked.forEach(function (k) { if (state.known[k]) knownCount++; else missed.push(+k); });
+    for (var i = 0; i < total; i++) if (!(i in state.known)) unasked.push(i);
+    var p = asked.length ? knownCount / asked.length : 0;
+    var estKnown = knownCount + Math.round(unasked.length * p);
+    var weak = total - estKnown;
+    var unaskedMin = p * s.review + (1 - p) * s.miss;
+    var minutes = missed.length * s.miss + unasked.length * unaskedMin + knownCount * s.review;
+    return { total: total, knownCount: knownCount, missed: missed, unasked: unasked, p: p,
+             estKnown: estKnown, weak: weak, pctKnown: total ? estKnown / total : 0,
+             minutes: minutes, unaskedMin: unaskedMin, s: s };
+  }
+
+  // ---------- Progress history (saved in this browser) ----------
+  function notesKey() {
+    var s = state.notesText, h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return "ste-history-" + h;
+  }
+  function loadHistory() { try { return JSON.parse(localStorage.getItem(notesKey())) || []; } catch (e) { return []; } }
+  function saveHistory(list) { try { localStorage.setItem(notesKey(), JSON.stringify(list.slice(-10))); } catch (e) {} }
+
+  function renderProgress(list) {
+    var wrap = $("progressWrap"), line = $("changeLine"), box = $("historyList");
+    wrap.classList.remove("hidden");
+    box.innerHTML = "";
+    if (list.length < 2) {
+      line.className = "change";
+      line.textContent = "This is your first attempt on these notes. Retake the quiz later and you'll see your progress here.";
+      return;
+    }
+    var last = list[list.length - 1], before = list[list.length - 2];
+    var diff = Math.round(before.minutes - last.minutes);
+    if (diff > 0) {
+      line.className = "change good";
+      line.textContent = "Down " + formatTime(diff) + " since last time (" + before.pct + "% → " + last.pct + "% known).";
+    } else if (diff < 0) {
+      line.className = "change bad";
+      line.textContent = "Up " + formatTime(-diff) + " since last time (" + before.pct + "% → " + last.pct + "% known). Review the topics above.";
+    } else {
+      line.className = "change";
+      line.textContent = "Same as last time (" + last.pct + "% known).";
+    }
+    list.forEach(function (h, i) {
+      var row = document.createElement("div");
+      row.className = "hrow" + (i === list.length - 1 ? " latest" : "");
+      var d = new Date(h.at);
+      row.innerHTML = '<div class="hlabel"></div><div class="htrack"><div class="hfill"></div></div><div class="hval"></div>';
+      row.querySelector(".hlabel").textContent = (i === list.length - 1 ? "Now" : "Try " + (i + 1)) + " · " + (d.getMonth() + 1) + "/" + d.getDate();
+      row.querySelector(".hfill").style.width = Math.max(2, h.pct) + "%";
+      row.querySelector(".hval").textContent = h.pct + "% · " + formatTime(h.minutes) + " left";
+      box.appendChild(row);
     });
   }
 
-  function start() {
-    $("setupError").textContent = "";
-    var topics = parseNotes(notesEl.value);
-    if (topics.length < 4) {
-      $("setupError").textContent = "Add a few more notes. I need at least 4 terms or full sentences to build a quiz.";
+  // ---------- Day-by-day study plan ----------
+  function renderPlan(est) {
+    var body = $("planBody");
+    body.innerHTML = "";
+    var dateVal = $("examDate").value;
+    if (!dateVal) {
+      body.innerHTML = '<p class="hint">Add your exam date on the first screen and you\'ll get a day-by-day plan here.</p>';
       return;
     }
-    var all = buildQuestions(topics);
-    if (all.length < 3) {
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var exam = new Date(dateVal + "T00:00:00");
+    var days = Math.round((exam - today) / 86400000);
+    if (days < 0) { body.innerHTML = '<p class="hint">That exam date has already passed.</p>'; return; }
+    if (days === 0) days = 1; // exam today: everything goes in one session
+
+    // Things to learn: topics you missed first, then ones not quizzed yet
+    var items = est.missed.map(function (i) { return { label: state.topics[i].label, min: est.s.miss, tag: "missed" }; })
+      .concat(est.unasked.map(function (i) { return { label: state.topics[i].label, min: est.unaskedMin, tag: "new" }; }));
+    var reviewMin = est.knownCount * est.s.review;
+
+    // Leave the last day for review when there's more than one day
+    var learnDays = days > 1 ? days - 1 : 1;
+    var plan = [];
+    for (var d = 0; d < days; d++) plan.push({ items: [], min: 0, review: false });
+    items.forEach(function (it, k) {
+      var day = Math.floor(k * learnDays / Math.max(items.length, 1));
+      plan[day].items.push(it);
+      plan[day].min += it.min;
+    });
+    plan[days - 1].review = true;
+    plan[days - 1].min += reviewMin;
+
+    plan.forEach(function (p, d) {
+      if (!p.items.length && !p.review) return;
+      var date = new Date(today.getTime() + d * 86400000);
+      var label = d === 0 ? "Today" : date.toLocaleDateString(undefined, { weekday: "short", month: "numeric", day: "numeric" });
+      var div = document.createElement("div");
+      div.className = "planday";
+      var html = '<div class="planhead"><span>' + escapeHtml(label) + '</span><span>' + (p.min >= 1 ? formatTime(p.min) : "Quiz check") + "</span></div>";
+      if (p.items.length) {
+        html += "<ul>" + p.items.map(function (it) {
+          return "<li>" + escapeHtml(it.label) + (it.tag === "new" ? ' <span class="tag">not quizzed yet</span>' : "") + "</li>";
+        }).join("") + "</ul>";
+      }
+      if (p.review) html += '<p class="planreview">Review everything you already know, then retake the quiz to check your progress.</p>';
+      div.innerHTML = html;
+      body.appendChild(div);
+    });
+  }
+
+  // ---------- Quiz flow ----------
+  function showSection(id) {
+    ["setup", "quiz", "results"].forEach(function (s) { $(s).classList.toggle("hidden", s !== id); });
+  }
+
+  function loadNotes() {
+    var text = notesEl.value;
+    if (text !== state.notesText) { state.known = {}; state.notesText = text; }
+    state.topics = parseNotes(text);
+  }
+
+  function start(missedOnly) {
+    $("setupError").textContent = "";
+    loadNotes();
+    if (state.topics.length < 4) {
+      $("setupError").textContent = "Add a few more notes. I need at least 4 terms or full sentences to build a quiz.";
+      showSection("setup");
+      return;
+    }
+    var indexes;
+    if (missedOnly) {
+      indexes = estimate().missed;
+    } else {
+      indexes = state.topics.map(function (_, i) { return i; });
+    }
+    var all = buildQuestions(state.topics, shuffle(indexes));
+    if (!missedOnly && all.length < 3) {
       $("setupError").textContent = "I couldn't build enough questions from these notes. Try the “Term: definition” format.";
       return;
     }
+    if (!all.length) return;
     var len = $("quizLength").value;
-    var n = len === "all" ? all.length : Math.min(parseInt(len, 10), all.length);
+    var n = missedOnly || len === "all" ? all.length : Math.min(parseInt(len, 10), all.length);
 
-    state.topics = topics;
-    state.questions = shuffle(all).slice(0, n);
+    state.questions = all.slice(0, n);
     state.index = 0;
     state.correct = 0;
-    state.missed = [];
+    state.mode = $("answerMode").value;
+    state.missedOnly = !!missedOnly;
     showSection("quiz");
     renderQuestion();
   }
 
   function renderQuestion() {
-    var q = state.questions[state.index];
-    var total = state.questions.length;
+    var q = state.questions[state.index], total = state.questions.length;
     state.answered = false;
-    $("progressText").textContent = "Question " + (state.index + 1) + " of " + total;
+    $("progressText").textContent = (state.missedOnly ? "Missed topics · " : "") + "Question " + (state.index + 1) + " of " + total;
     $("progressBar").style.width = (state.index / total * 100) + "%";
     $("questionText").textContent = q.prompt;
     $("feedback").textContent = "";
@@ -529,34 +656,67 @@ The accounting equation states that assets equal liabilities plus equity."></tex
 
     var box = $("options");
     box.innerHTML = "";
-    q.options.forEach(function (opt) {
-      var b = document.createElement("button");
-      b.className = "option";
-      b.textContent = opt;
-      b.addEventListener("click", function () { choose(b, opt); });
-      box.appendChild(b);
-    });
+    if (state.mode === "type") {
+      $("typeBox").classList.remove("hidden");
+      $("typeInput").value = "";
+      $("typeInput").disabled = false;
+      $("checkBtn").disabled = false;
+      $("typeInput").focus();
+    } else {
+      $("typeBox").classList.add("hidden");
+      q.options.forEach(function (opt) {
+        var b = document.createElement("button");
+        b.className = "option";
+        b.textContent = opt;
+        b.addEventListener("click", function () {
+          if (state.answered) return;
+          b.classList.add(opt === q.answer ? "correct" : "wrong");
+          Array.prototype.forEach.call(box.children, function (c) { if (c.textContent === q.answer) c.classList.add("correct"); });
+          record(opt === q.answer, false);
+        });
+        box.appendChild(b);
+      });
+    }
   }
 
-  function choose(btn, opt) {
+  // Typed answers: ignore case, punctuation and "the/a/an", and allow a small typo
+  function normalize(s) {
+    return s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\b(the|a|an)\b/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function editDistance(a, b) {
+    var dp = [];
+    for (var i = 0; i <= a.length; i++) { dp[i] = [i]; }
+    for (var j = 1; j <= b.length; j++) dp[0][j] = j;
+    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++)
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return dp[a.length][b.length];
+  }
+  function checkTyped() {
     if (state.answered) return;
-    state.answered = true;
     var q = state.questions[state.index];
-    var right = opt === q.answer;
+    var got = normalize($("typeInput").value), want = normalize(q.answer);
+    if (!got) return;
+    var allowed = want.length >= 9 ? 2 : want.length >= 5 ? 1 : 0;
+    var dist = editDistance(got, want);
+    $("typeInput").disabled = true;
+    $("checkBtn").disabled = true;
+    record(dist <= allowed, dist > 0 && dist <= allowed);
+  }
+
+  function record(right, closeEnough) {
+    var q = state.questions[state.index];
+    state.answered = true;
+    state.known[q.topic] = right;
     if (right) {
       state.correct++;
-      btn.classList.add("correct");
-      $("feedback").innerHTML = '<span style="color:var(--good)">Correct!</span>';
+      $("feedback").innerHTML = '<span style="color:var(--good)">Correct!</span>' +
+        (closeEnough ? " (Watch the spelling: <strong>" + escapeHtml(q.answer) + "</strong>)" : "");
     } else {
-      btn.classList.add("wrong");
-      state.missed.push(q.topic);
-      Array.prototype.forEach.call($("options").children, function (b) {
-        if (b.textContent === q.answer) b.classList.add("correct");
-      });
       $("feedback").innerHTML = '<span style="color:var(--bad)">Not quite.</span> The answer is <strong>' + escapeHtml(q.answer) + "</strong>.";
     }
     $("nextBtn").textContent = state.index + 1 < state.questions.length ? "Next question" : "See my study time";
     $("nextBtn").classList.remove("hidden");
+    $("nextBtn").focus();
   }
 
   function next() {
@@ -565,92 +725,86 @@ The accounting equation states that assets equal liabilities plus equity."></tex
     else showResults();
   }
 
-  // ---------- Estimate ----------
+  // ---------- Results ----------
   function showResults() {
     var asked = state.questions.length;
-    var totalTopics = state.topics.length;
+    var est = estimate();
+    var pctKnown = Math.round(est.pctKnown * 100);
 
-    // Extrapolate quiz accuracy to every topic in the notes
-    var est = estimate(state.correct, asked);
-    var pct = est.pct, weak = est.weak, minutes = est.minutes;
+    $("timeTotal").textContent = formatTime(est.minutes);
+    $("statScore").textContent = state.correct + "/" + asked + " (" + Math.round(state.correct / asked * 100) + "%)";
+    $("statScoreLbl").textContent = state.missedOnly ? "Score on missed topics" : "Quiz score";
+    $("statTopics").textContent = est.total;
+    $("statWeak").textContent = est.weak;
 
-    // Save this attempt and show progress over time
+    var msg;
+    if (pctKnown >= 90) msg = "You know this material well. A quick review should do it.";
+    else if (pctKnown >= 70) msg = "You're close. Focus on the topics below and you'll be in good shape.";
+    else if (pctKnown >= 50) msg = "You know about half of this. Spread your study time over a few sessions.";
+    else msg = "Most of this is still new. Start early and break it into short sessions.";
+    $("summaryLine").textContent = "You know about " + pctKnown + "% of this material. " + msg;
+
+    $("knownPct").textContent = pctKnown + "%";
+    $("knownCount").textContent = est.estKnown + " of " + est.total + " concepts known";
+    $("unknownCount").textContent = est.weak + " still to learn";
+    $("knownFill").style.width = "0";
+    setTimeout(function () { $("knownFill").style.width = pctKnown + "%"; }, 50);
+
+    // Topics you missed (latest result for each)
+    var list = $("missedList");
+    list.innerHTML = "";
+    est.missed.forEach(function (i) {
+      var li = document.createElement("li");
+      li.textContent = state.topics[i].label;
+      list.appendChild(li);
+    });
+    $("missedWrap").classList.toggle("hidden", !est.missed.length);
+    $("missedBtn").classList.toggle("hidden", !est.missed.length);
+    $("missedBtn").textContent = "Quiz me on what I missed (" + est.missed.length + ")";
+
+    renderPlan(est);
+
     var history = loadHistory();
-    history.push({ at: Date.now(), pct: Math.round(pct * 100), minutes: Math.round(minutes) });
+    history.push({ at: Date.now(), pct: pctKnown, minutes: Math.round(est.minutes) });
     saveHistory(history);
     renderProgress(history.slice(-10));
 
-    $("timeTotal").textContent = formatTime(minutes);
-    $("statScore").textContent = state.correct + "/" + asked + " (" + Math.round(pct * 100) + "%)";
-    $("statTopics").textContent = totalTopics;
-    $("statWeak").textContent = weak;
-
-    var knownPct = Math.round(pct * 100);
-    $("knownPct").textContent = knownPct + "%";
-    $("knownCount").textContent = (totalTopics - weak) + " of " + totalTopics + " concepts known";
-    $("unknownCount").textContent = weak + " still to learn";
-    $("knownFill").style.width = "0";
-    setTimeout(function () { $("knownFill").style.width = knownPct + "%"; }, 50);
-
-    var msg;
-    if (pct >= 0.9) msg = "You know this material well. A quick review should do it.";
-    else if (pct >= 0.7) msg = "You're close. Focus on the topics below and you'll be in good shape.";
-    else if (pct >= 0.5) msg = "You know about half of this. Spread your study time over a few sessions.";
-    else msg = "Most of this is still new. Start early and break it into short sessions.";
-    $("summaryLine").textContent = "You know about " + Math.round(pct * 100) + "% of this material. " + msg;
-
-    // Per-day breakdown if an exam date was entered
-    var perDayBox = $("perDayBox");
-    perDayBox.classList.add("hidden");
-    var dateVal = $("examDate").value;
-    if (dateVal) {
-      var today = new Date(); today.setHours(0, 0, 0, 0);
-      var exam = new Date(dateVal + "T00:00:00");
-      var days = Math.round((exam - today) / 86400000);
-      if (days > 0) {
-        $("statPerDay").textContent = formatTime(minutes / days);
-        $("perDayLbl").textContent = "Per day for " + days + " day" + (days > 1 ? "s" : "") + " until exam";
-        perDayBox.classList.remove("hidden");
-      } else if (days === 0) {
-        $("statPerDay").textContent = "Today";
-        $("perDayLbl").textContent = "Your exam is today";
-        perDayBox.classList.remove("hidden");
-      }
-    }
-
-    var list = $("missedList");
-    list.innerHTML = "";
-    if (state.missed.length) {
-      $("missedWrap").classList.remove("hidden");
-      state.missed.forEach(function (t) {
-        var li = document.createElement("li");
-        li.textContent = t;
-        list.appendChild(li);
-      });
-    } else {
-      $("missedWrap").classList.add("hidden");
-    }
-
     $("progressBar").style.width = "100%";
     showSection("results");
+    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // ---------- Events ----------
-  $("startBtn").addEventListener("click", start);
+  $("startBtn").addEventListener("click", function () { start(false); });
+  $("retryBtn").addEventListener("click", function () { start(false); });
+  $("missedBtn").addEventListener("click", function () { start(true); });
   $("sampleBtn").addEventListener("click", function () { notesEl.value = SAMPLE; });
   $("nextBtn").addEventListener("click", next);
-  $("retryBtn").addEventListener("click", start);
+  $("checkBtn").addEventListener("click", checkTyped);
+  $("typeInput").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); checkTyped(); } });
   $("newBtn").addEventListener("click", function () { showSection("setup"); });
   $("clearHistory").addEventListener("click", function () {
     try { localStorage.removeItem(notesKey()); } catch (e) {}
     $("progressWrap").classList.add("hidden");
   });
+
   $("file").addEventListener("change", function (e) {
     var f = e.target.files[0];
     if (!f) return;
-    var reader = new FileReader();
-    reader.onload = function () { notesEl.value = reader.result; };
-    reader.readAsText(f);
+    var status = $("fileStatus"), name = f.name.toLowerCase(), job;
+    status.textContent = "Reading " + f.name + "…";
+    if (name.endsWith(".pdf")) job = readPdf(f).then(tidyExtracted);
+    else if (name.endsWith(".pptx")) job = readPptx(f).then(tidyExtracted);
+    else if (name.endsWith(".ppt")) job = Promise.reject(new Error("Old .ppt files can't be read. In PowerPoint, save it as .pptx or PDF first."));
+    else job = f.text();
+    job.then(function (text) {
+      if (!text.trim()) throw new Error("I couldn't find any text in that file. Slides that are only pictures can't be read, so paste the text instead.");
+      notesEl.value = text;
+      var n = parseNotes(text).length;
+      status.textContent = "Loaded " + f.name + ": found " + n + " topic" + (n === 1 ? "" : "s") + ". Check the text below, then start the quiz.";
+    }).catch(function (err) {
+      status.textContent = err.message || "Something went wrong reading that file.";
+    });
   });
 })();
 </script>
