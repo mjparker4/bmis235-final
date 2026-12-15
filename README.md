@@ -50,7 +50,6 @@ There are no accounts and no AI calls. Notes, quiz results, timers, and settings
 - Plain HTML, CSS, and JavaScript in two files: `index.html` (the site) and `presentation.html` (the presentation slides). No build step.
 - Libraries loaded from public CDNs: [pdf.js](https://mozilla.github.io/pdf.js/) for PDFs, [JSZip](https://stuk.github.io/jszip/) for PowerPoint files, and [Tesseract.js](https://tesseract.projectnaptha.com/) for scanning images (loaded only when needed).
 - Hosted on Cloudflare Workers & Pages, connected to this repo. Every push to `main` redeploys the live site automatically.
-- Built with help from Claude (AI) as part of the BMIS 235 final project.
 
 ## Known limits
 
