@@ -221,6 +221,23 @@
   .jumpnav a.hidden { display: none; }
   #todayWrap, #classList, #finalsWrap { scroll-margin-top: 56px; }
   .notesbox { margin-top: 4px; }
+  .topicsbox { margin-top: 4px; }
+  .topicssum { cursor: pointer; font-weight: 600; color: var(--navy); font-size: 0.92rem; padding: 4px 0; }
+  .topicsbox.hidden { display: none; }
+  .trows { display: grid; gap: 6px; margin: 8px 0 10px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+  .trow { display: grid; grid-template-columns: minmax(110px, 1fr) 2.4fr 34px; gap: 6px; align-items: start; }
+  .trow.tsent { grid-template-columns: 1fr 34px; }
+  .trow input, .trow textarea, .tadd input {
+    font: inherit; font-size: 0.9rem; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; width: 100%; min-height: 0;
+  }
+  .trow textarea { resize: vertical; }
+  .trow .tterm { font-weight: 600; }
+  .tdel { background: #fff; color: var(--bad); border: 1px solid var(--line); padding: 4px 0; font-weight: 700; }
+  .tdel:hover { background: #fdecea; }
+  .tadd { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr auto; gap: 6px; }
+  .tadd button { padding: 7px 12px; white-space: nowrap; }
+  .tmsg:empty { display: none; }
+  @media (max-width: 600px) { .trow, .tadd { grid-template-columns: 1fr; } .tdel { justify-self: start; padding: 4px 12px; } }
   .notessum { cursor: pointer; font-weight: 600; color: var(--navy); font-size: 0.92rem; padding: 4px 0; }
   .notesbox[open] .notessum { margin-bottom: 6px; }
   .history { margin: 10px 0 6px; }
@@ -509,18 +526,32 @@
       localStorage.setItem("ste-classes", JSON.stringify(state.classes.map(function (c) {
         return { id: c.id, name: c.name, notes: c.notes, exam: c.exam, known: c.known, planned: c.planned, spaced: c.spaced,
                  doneOn: c.doneOn, studied: c.studied, timerStart: c.timerStart, firstEst: c.firstEst,
-                 sessionMin: c.sessionMin, paused: c.paused };
+                 sessionMin: c.sessionMin, paused: c.paused, hidden: c.hidden, edits: c.edits, extra: c.extra, idKeys: true };
       })));
     } catch (e) {}
   }
   function loadClasses() {
-    try { return JSON.parse(localStorage.getItem("ste-classes")) || []; } catch (e) { return []; }
+    var list;
+    try { list = JSON.parse(localStorage.getItem("ste-classes")) || []; } catch (e) { list = []; }
+    // Older saves kept progress by list position; switch it to topic ids
+    list.forEach(function (c) {
+      if (c.idKeys) return;
+      var topics = parseNotes(c.notes || "");
+      ["known", "planned", "spaced", "doneOn"].forEach(function (k) {
+        var old = c[k] || {}, out = {};
+        Object.keys(old).forEach(function (i) { if (topics[i]) out[topics[i].id] = old[i]; });
+        c[k] = out;
+      });
+      c.idKeys = true;
+    });
+    return list;
   }
   function newClass(data) {
     data = data || {};
     return {
       id: data.id || ("c" + Date.now() + Math.floor(Math.random() * 1000)), name: data.name || "", notes: data.notes || "", exam: data.exam || "",
       known: data.known || {}, planned: data.planned || {}, spaced: data.spaced || {}, doneOn: data.doneOn || {},
+      hidden: data.hidden || {}, edits: data.edits || {}, extra: data.extra || [], idKeys: !!data.idKeys,
       studied: data.studied || 0, timerStart: data.timerStart || null, firstEst: data.firstEst || null,
       sessionMin: data.sessionMin || 0, paused: !!data.paused
     };
@@ -554,7 +585,20 @@
       var parser = new DOMParser();
       return xmls.map(function (xml) {
         var doc = parser.parseFromString(xml, "application/xml");
-        var paras = doc.getElementsByTagNameNS("*", "p"), lines = [];
+        var lines = [];
+        // Tables: each row becomes "first cell: the rest"
+        Array.prototype.slice.call(doc.getElementsByTagNameNS("*", "tbl")).forEach(function (tbl) {
+          Array.prototype.forEach.call(tbl.getElementsByTagNameNS("*", "tr"), function (tr) {
+            var cells = Array.prototype.map.call(tr.getElementsByTagNameNS("*", "tc"), function (tc) {
+              return Array.prototype.map.call(tc.getElementsByTagNameNS("*", "t"), function (t) { return t.textContent; }).join(" ").replace(/\s+/g, " ").trim();
+            }).filter(Boolean);
+            if (cells.length >= 2 && !/^(term|terms|concept|word|name|vocabulary|key term|definition)$/i.test(cells[0])) {
+              lines.push(cells[0] + ": " + cells.slice(1).join(" — "));
+            } else if (cells.length === 1) lines.push(cells[0]);
+          });
+          tbl.parentNode.removeChild(tbl);
+        });
+        var paras = doc.getElementsByTagNameNS("*", "p");
         for (var i = 0; i < paras.length; i++) {
           var runs = paras[i].getElementsByTagNameNS("*", "t"), line = "";
           for (var j = 0; j < runs.length; j++) line += runs[j].textContent;
@@ -570,7 +614,7 @@
     lines.forEach(function (l) {
       var prev = out[out.length - 1];
       var looksLikeTerm = !!splitPair(l.replace(/^([-*•·▪◦‣>–—]+|\d+[.)])\s*/, ""));
-      if (prev && !looksLikeTerm && !/[.!?:]$/.test(prev) && /^[a-z(]/.test(l)) out[out.length - 1] = prev + " " + l;
+      if (prev && !looksLikeTerm && !/[.!?:]$/.test(prev) && /^[a-z(]/.test(l) && prev.split(/\s+/).length > 6) out[out.length - 1] = prev + " " + l;
       else out.push(l);
     });
     return out.join("\n");
@@ -593,7 +637,7 @@
       if (ch === "(" || ch === "[") { depth++; continue; }
       if ((ch === ")" || ch === "]") && depth) { depth--; continue; }
       if (depth) continue;
-      var isSep = ch === ":" || ch === "=" ||
+      var isSep = ch === ":" || ch === "=" || ch === "→" ||
         ((ch === "-" || ch === "–" || ch === "—") && line[i - 1] === " " && line[i + 1] === " ");
       if (!isSep) continue;
       var term = line.slice(0, i).trim();
@@ -601,8 +645,12 @@
       if (!term || term.length > 60 || term.split(/\s+/).length > 7 || def.length < 8) return null;
       return { term: term, def: def };
     }
+    // Word separators: "Term means ...", "Term refers to ...", "Term is defined as ..."
+    var m = line.match(/^(.{2,50}?)\s+(?:means|refers to|is defined as|is known as|describes)\s+(.{8,})$/i);
+    if (m && m[1].split(/\s+/).length <= 5 && !PRONOUN.test(m[1])) return { term: m[1].trim(), def: m[2].trim() };
     return null;
   }
+  var PRONOUN = /^(this|that|these|those|it|its|they|he|she|we|you|there|which|what|when|where|why|how|a|an|the)\b/i;
 
   // Slide headings like "Chapter 4 - Supply and Demand" or "Unit 3: Contracts" aren't study topics
   var HEADING = /^(chapter|ch\.?|unit|module|lecture|week|section|part|lesson|topic|slide|exam|quiz|review)\s*[\dIVX]*\s*$/i;
@@ -616,26 +664,82 @@
     return HEADING.test(term) || (/\d/.test(term) && isTitleCase(def));
   }
 
+  var LIST_MARK = /^(?:[-*•·▪◦‣>–—]+|\(?\d+[.)]|\(?[a-z][.)](?=\s)|\(?(?:i|ii|iii|iv|v|vi|vii|viii|ix|x)[.)](?=\s))\s*/i;
+  function stripMark(line) { return line.trim().replace(LIST_MARK, "").trim(); }
+  function looksLikeTermLine(line) {
+    var words = line.split(/\s+/);
+    return words.length <= 6 && line.length <= 60 && !/[.!?:;,]$/.test(line) && !HEADING.test(line) &&
+      !/^\d/.test(line) && !PRONOUN.test(line) && !splitPair(line);
+  }
+  function hashText(t) {
+    var h = 0;
+    for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+  }
+  function makePair(term, def) { return { type: "pair", term: term, def: def, label: term + ": " + def }; }
+  function makeSentence(text) { return { type: "sentence", text: text, label: text }; }
+
   function parseNotes(text) {
     var topics = [];
-    text.split(/\r?\n/).forEach(function (raw) {
-      var line = raw.trim().replace(/^([-*•·▪◦‣>–—]+|\d+[.)])\s*/, "").trim();
-      if (!line) return;
+    var lines = text.split(/\r?\n/).map(stripMark);
+    for (var n = 0; n < lines.length; n++) {
+      var line = lines[n];
+      if (!line) continue;
+      // Term: definition / Term = definition / Term - definition / Term means definition
       var pair = splitPair(line);
       if (pair) {
-        if (isHeading(pair.term, pair.def)) return;
-        topics.push({ type: "pair", term: pair.term, def: pair.def, label: pair.term + ": " + pair.def });
-        return;
+        if (!isHeading(pair.term, pair.def)) topics.push(makePair(pair.term, pair.def));
+        continue;
+      }
+      // Term (definition)
+      var paren = line.match(/^([^()]{2,60}?)\s*\(([^()]{8,})\)\s*$/);
+      if (paren && paren[1].split(/\s+/).length <= 6 && paren[2].split(/\s+/).length >= 3 && !PRONOUN.test(paren[1])) {
+        topics.push(makePair(paren[1].trim(), paren[2].trim()));
+        continue;
+      }
+      // Term on one line, definition on the next ("Opportunity cost" / "the value of the next best option")
+      var nextLine = lines[n + 1] || "";
+      if (looksLikeTermLine(line) && /^[a-z]/.test(nextLine) && nextLine.split(/\s+/).length >= 4 && !splitPair(nextLine)) {
+        topics.push(makePair(line, nextLine));
+        n++;
+        continue;
       }
       line.split(/(?<=[.!?])\s+/).forEach(function (s) {
         s = s.trim();
-        if (s.split(/\s+/).length >= 6) topics.push({ type: "sentence", text: s, label: s });
+        if (s.split(/\s+/).length >= 6) topics.push(makeSentence(s));
       });
+    }
+    // Stable ids so progress follows the topic, not its position in the list
+    var seen = {};
+    topics.forEach(function (t) {
+      var base = "t" + hashText(t.label.toLowerCase());
+      seen[base] = (seen[base] || 0) + 1;
+      t.id = seen[base] > 1 ? base + "_" + seen[base] : base;
     });
     return topics;
   }
 
-  // ---------- Build questions ----------
+  // The topics a class actually uses: parsed from the notes, plus the student's edits, removals and additions
+  function classTopics(cls) {
+    var list = [];
+    parseNotes(cls.notes).forEach(function (t) {
+      if (cls.hidden[t.id]) return;
+      var e = cls.edits[t.id], u;
+      // Always a fresh copy, so editing never changes the original we compare against
+      if (t.type === "pair") u = e ? makePair(e.term, e.def) : makePair(t.term, t.def);
+      else u = e ? makeSentence(e.text) : makeSentence(t.text);
+      u.id = t.id; u.orig = t;
+      list.push(u);
+    });
+    cls.extra.forEach(function (x) {
+      if (cls.hidden[x.id]) return;
+      var u = makePair(x.term, x.def);
+      u.id = x.id; u.extra = true;
+      list.push(u);
+    });
+    return list;
+  }
+
   // Words that make weak blanks or obviously wrong choices
   var FILLER = ("usually often tend tends rises rise falls fall happens happen creates create requires require measures measure " +
     "means mean called known based related different important several various certain likely usual generally typically " +
@@ -755,17 +859,19 @@
   // Quizzed topics use their latest result; topics not quizzed yet are
   // estimated from your accuracy on the ones you were asked.
   function estimateFor(cls, topics) {
-    topics = topics || parseNotes(cls.notes);
+    topics = topics || classTopics(cls);
     var s = settings(), total = topics.length;
     var knownCount = 0, missed = [], unasked = [], asked = 0;
     for (var i = 0; i < total; i++) {
-      if (i in cls.known) { asked++; if (cls.known[i]) knownCount++; else missed.push(i); }
+      var tid = topics[i].id;
+      if (tid in cls.known) { asked++; if (cls.known[tid]) knownCount++; else missed.push(i); }
       else unasked.push(i);
     }
     var p = asked ? knownCount / asked : 0;
     var estKnown = knownCount + Math.round(unasked.length * p);
     var unaskedMin = p * s.review + (1 - p) * s.miss;
     return {
+      byId: topics.reduce(function (m, t, i) { m[t.id] = i; return m; }, {}),
       topics: topics, total: total, asked: asked, knownCount: knownCount, missed: missed, unasked: unasked, p: p,
       estKnown: estKnown, weak: total - estKnown, pctKnown: total ? estKnown / total : 0,
       minutes: missed.length * s.miss + unasked.length * unaskedMin + knownCount * s.review,
@@ -797,6 +903,7 @@
       '<p class="hint cfilestatus"></p>' +
       '<details class="notesbox"' + (cls.notes.trim() ? "" : " open") + '><summary class="notessum"></summary>' +
       '<textarea class="cnotes" placeholder="Or paste your notes here. Lines like  Term: definition  work best."></textarea></details>' +
+      '<details class="topicsbox"><summary class="topicssum">Check topics</summary><div class="topiclist"></div></details>' +
       '<div class="ccfoot"><div class="cstatus"></div><button class="cquiz" type="button">Quiz this class</button></div>' +
       '<div class="ctimer"></div>';
     cls._card = card;
@@ -815,6 +922,7 @@
       saveClasses(); renderClassList(); renderFinals();
     });
     card.querySelector(".cquiz").addEventListener("click", function () { start(cls, false); });
+    card.querySelector(".topicsbox").addEventListener("toggle", function (e) { if (e.target.open) renderTopicEditor(card, cls); });
     card.querySelector(".cfile").addEventListener("change", function (e) {
       var f = e.target.files[0];
       if (!f) return;
@@ -823,11 +931,12 @@
       readAnyFile(f).then(function (text) {
         if (!text.trim()) throw new Error("I couldn't find any text in that file. Slides that are only pictures can't be read, so paste the text instead.");
         notesEl.value = text;
-        card.querySelector(".notesbox").open = true;
         setNotes(cls, text, card);
+        card.querySelector(".topicsbox").open = true;
+        renderTopicEditor(card, cls);
         if (!cls.name.trim()) { cls.name = f.name.replace(/\.[^.]+$/, ""); nameEl.value = cls.name; saveClasses(); }
-        var n = parseNotes(text).length;
-        status.textContent = "Loaded " + f.name + ": found " + n + " topic" + (n === 1 ? "" : "s") + ". Check the text below, then quiz this class.";
+        var n = classTopics(cls).length;
+        status.textContent = "Loaded " + f.name + ": found " + n + " topic" + (n === 1 ? "" : "s") + ". Check the topics below, then quiz this class.";
       }).catch(function (err) {
         status.textContent = err.message || "Something went wrong reading that file.";
       });
@@ -836,9 +945,94 @@
     return card;
   }
 
+  // ---------- Topic editor: fix, remove or add topics ----------
+  function removedTopics(cls) {
+    var ids = parseNotes(cls.notes).map(function (t) { return t.id; });
+    return Object.keys(cls.hidden).filter(function (id) { return ids.indexOf(id) !== -1; });
+  }
+  function topicsChanged(card, cls, rerender) {
+    saveClasses();
+    updateCardStatus(card, cls);
+    renderFinals();
+    if (rerender) renderTopicEditor(card, cls);
+  }
+  function renderTopicEditor(card, cls) {
+    var box = card.querySelector(".topiclist");
+    box.innerHTML = '<p class="hint">These are the topics your quiz and plan use. Fix anything that looks wrong, ' +
+      "remove junk like headings, or add a topic that was missed. Changes save automatically.</p>" +
+      '<div class="trows"></div>' +
+      '<div class="tadd"><input class="naterm" placeholder="New term" aria-label="New term">' +
+      '<input class="nadef" placeholder="Definition" aria-label="New definition">' +
+      '<button type="button" class="secondary taddbtn">+ Add topic</button></div>' +
+      '<p class="error tmsg"></p><button type="button" class="linkbtn trestore hidden"></button>';
+    var rows = box.querySelector(".trows");
+
+    classTopics(cls).forEach(function (t) {
+      var div = document.createElement("div");
+      div.className = "trow" + (t.type === "pair" ? "" : " tsent");
+      if (t.type === "pair") {
+        div.innerHTML = '<input class="tterm" aria-label="Term"><input class="tdef" aria-label="Definition">' +
+          '<button type="button" class="tdel" title="Remove this topic" aria-label="Remove this topic">✕</button>';
+        var te = div.querySelector(".tterm"), de = div.querySelector(".tdef");
+        te.value = t.term; de.value = t.def;
+        var save = function () {
+          var term = te.value.trim(), def = de.value.trim();
+          if (!term || def.length < 3) { te.value = t.term; de.value = t.def; return; }
+          if (t.extra) cls.extra.forEach(function (x) { if (x.id === t.id) { x.term = term; x.def = def; } });
+          else if (term === t.orig.term && def === t.orig.def) delete cls.edits[t.id];
+          else cls.edits[t.id] = { term: term, def: def };
+          t.term = term; t.def = def;
+          topicsChanged(card, cls, false);
+        };
+        te.addEventListener("change", save);
+        de.addEventListener("change", save);
+      } else {
+        div.innerHTML = '<textarea class="ttext" rows="2" aria-label="Topic"></textarea>' +
+          '<button type="button" class="tdel" title="Remove this topic" aria-label="Remove this topic">✕</button>';
+        var ta = div.querySelector(".ttext");
+        ta.value = t.text;
+        ta.addEventListener("change", function () {
+          var v = ta.value.replace(/\s+/g, " ").trim();
+          if (v.split(/\s+/).length < 4) { ta.value = t.text; return; }
+          if (v === t.orig.text) delete cls.edits[t.id]; else cls.edits[t.id] = { text: v };
+          t.text = v;
+          topicsChanged(card, cls, false);
+        });
+      }
+      div.querySelector(".tdel").addEventListener("click", function () {
+        if (t.extra) cls.extra = cls.extra.filter(function (x) { return x.id !== t.id; });
+        else cls.hidden[t.id] = true;
+        topicsChanged(card, cls, true);
+      });
+      rows.appendChild(div);
+    });
+
+    var termIn = box.querySelector(".naterm"), defIn = box.querySelector(".nadef"), msg = box.querySelector(".tmsg");
+    function addTopic() {
+      var term = termIn.value.trim(), def = defIn.value.trim();
+      if (!term || def.length < 3) { msg.textContent = "Add both a term and a definition."; return; }
+      cls.extra.push({ id: "x" + Date.now().toString(36) + Math.floor(Math.random() * 1000), term: term, def: def });
+      topicsChanged(card, cls, true);
+      card.querySelector(".naterm").focus();
+    }
+    box.querySelector(".taddbtn").addEventListener("click", addTopic);
+    defIn.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); addTopic(); } });
+
+    var removed = removedTopics(cls), restore = box.querySelector(".trestore");
+    if (removed.length) {
+      restore.classList.remove("hidden");
+      restore.textContent = "Restore " + removed.length + " removed topic" + (removed.length > 1 ? "s" : "");
+      restore.addEventListener("click", function () {
+        removed.forEach(function (id) { delete cls.hidden[id]; });
+        topicsChanged(card, cls, true);
+      });
+    }
+  }
+
   // Changing a class's notes resets its quiz results
   function setNotes(cls, text, card) {
-    if (text !== cls.notes) { cls.notes = text; cls.known = {}; cls.planned = {}; cls.spaced = {}; cls.doneOn = {}; cls.firstEst = null; }
+    if (text !== cls.notes) cls.notes = text; // progress is kept per topic, so unchanged topics keep their results
+    if (card.querySelector(".topicsbox").open) renderTopicEditor(card, cls);
     saveClasses();
     updateCardStatus(card, cls);
     renderFinals();
@@ -847,6 +1041,13 @@
   function updateCardStatus(card, cls) {
     var el = card.querySelector(".cstatus");
     var est = estimateFor(cls);
+    var tsum = card.querySelector(".topicssum");
+    if (tsum) {
+      var removedN = removedTopics(cls).length;
+      tsum.textContent = cls.notes.trim() || cls.extra.length
+        ? "Check topics (" + est.total + ")" + (removedN ? " · " + removedN + " removed" : "") : "Check topics";
+      card.querySelector(".topicsbox").classList.toggle("hidden", !cls.notes.trim() && !cls.extra.length);
+    }
     var sum = card.querySelector(".notessum");
     if (sum) sum.textContent = cls.notes.trim() ? "Notes · " + est.total + " topic" + (est.total === 1 ? "" : "s") + " (click to edit)" : "Notes";
     var tm = card.querySelector(".ctimer"), sl = studiedLine(cls);
@@ -879,7 +1080,7 @@
   function savePlanSettings() { try { localStorage.setItem("ste-plan", JSON.stringify(state.plan)); } catch (e) {} }
 
   // ---------- Recording a result for one topic ----------
-  function markTopic(cls, i, right) {
+  function markTopic(cls, i, right) { // i is a topic id
     var today = isoDate(0);
     cls.known[i] = right;
     if (!right) { delete cls.spaced[i]; delete cls.doneOn[i]; return; }
@@ -1007,7 +1208,8 @@
       function room(d, min) { return (classLoad[d] || 0) + min <= perDay + 0.01 && days[d].load + min <= cap + 0.01; }
       learn.forEach(function (it) {
         it.label = est.topics[it.i].label;
-        var pinIso = c.planned[it.i], pin, day;
+        var tid = est.topics[it.i].id;
+        var pinIso = c.planned[tid], pin, day;
         learnDays.forEach(function (d) { if (days[d].iso === pinIso) pin = d; });
         // Earliest day with room; a topic can move earlier than planned, never later
         for (var k = 0; k < learnDays.length; k++) {
@@ -1022,27 +1224,29 @@
           day = pool.reduce(function (b, d) { return days[d].load < days[b].load ? d : b; }, pool[0]);
         }
         classLoad[day] = (classLoad[day] || 0) + it.min;
-        c.planned[it.i] = days[day].iso;
+        c.planned[tid] = days[day].iso;
         add(day, r, it);
       });
 
       // Spaced review: topics you got right come back after 2, 4, then 7 days
       Object.keys(c.spaced).forEach(function (k) {
-        if (!c.known[k] || !est.topics[k]) return;
+        var idx = est.byId[k];
+        if (!c.known[k] || idx === undefined) return;
         var sp = c.spaced[k];
         var dueIdx = Math.max(0, daysUntil(addDaysIso(sp.last, INTERVALS[sp.step])));
         if (dueIdx >= reviewDay) return; // the final review day covers it
         var day = allowed.filter(function (d) { return d >= dueIdx && d < reviewDay; })[0];
         if (day === undefined) return;
-        add(day, r, { i: +k, label: est.topics[k].label, min: est.s.review, tag: "spaced" });
+        add(day, r, { i: idx, label: est.topics[idx].label, min: est.s.review, tag: "spaced" });
       });
 
       // Ticked off today: topics you got right today
       Object.keys(c.known).forEach(function (k) {
-        if (!c.known[k] || !est.topics[k]) return;
+        var idx = est.byId[k];
+        if (!c.known[k] || idx === undefined) return;
         var sp = c.spaced[k];
-        if (c.doneOn[k] === today && c.planned[k]) slot(0, r).done.push({ i: +k, label: est.topics[k].label });
-        else if (sp && sp.reviewedOn === today) slot(0, r).done.push({ i: +k, label: est.topics[k].label, tag: "spaced" });
+        if (c.doneOn[k] === today && c.planned[k]) slot(0, r).done.push({ i: idx, label: est.topics[idx].label });
+        else if (sp && sp.reviewedOn === today) slot(0, r).done.push({ i: idx, label: est.topics[idx].label, tag: "spaced" });
       });
 
       // Final review the day before the exam
@@ -1291,7 +1495,7 @@
     if (mode === true) mode = "missed";
     var missedOnly = mode === "missed" || mode === "today";
     $("setupError").textContent = "";
-    var topics = parseNotes(cls.notes);
+    var topics = classTopics(cls);
     if (topics.length < 4) {
       $("setupError").textContent = className(cls) + ": add a few more notes. I need at least 4 terms or full sentences to build a quiz.";
       if (!$("setup").classList.contains("hidden")) $("setupError").scrollIntoView({ block: "center" }); else showSection("setup");
@@ -1409,7 +1613,7 @@
     Array.prototype.forEach.call(rows, function (row) {
       var q = state.questions[+row.dataset.q], sel = row.querySelector(".matchsel");
       var ok = sel.value === q.answer;
-      markTopic(state.current, q.topic, ok);
+      markTopic(state.current, state.topics[q.topic].id, ok);
       if (ok) { right++; state.correct++; row.classList.add("correct"); }
       else {
         row.classList.add("wrong");
@@ -1429,7 +1633,7 @@
   function record(right) {
     var q = state.questions[state.index];
     state.answered = true;
-    markTopic(state.current, q.topic, right);
+    markTopic(state.current, state.topics[q.topic].id, right);
     if (right) {
       state.correct++;
       $("feedback").innerHTML = '<span style="color:var(--good)">Correct!</span>';
@@ -1582,6 +1786,7 @@
   $("missMin").value = $("missMin").defaultValue;
   $("reviewMin").value = $("reviewMin").defaultValue;
   state.classes = loadClasses().map(newClass);
+  saveClasses(); // store older saves in the new format right away
   if (!state.classes.length) state.classes.push(newClass());
   renderClassList();
   renderFinals();
