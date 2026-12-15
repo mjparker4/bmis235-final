@@ -165,13 +165,51 @@
   .splitname { width: 160px; flex-shrink: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .splittrack { flex: 1; height: 14px; background: #e7eaf0; border-radius: 99px; overflow: hidden; }
   .splittrack > span { display: block; height: 100%; border-radius: 99px; }
-  .splitval { width: 130px; text-align: right; flex-shrink: 0; color: var(--muted); }
+  .splitval { width: 165px; text-align: right; flex-shrink: 0; color: var(--muted); }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; flex-shrink: 0; }
   .finalnotes { color: var(--muted); font-size: 0.92rem; }
   .examflag { margin-top: 8px; font-weight: 700; color: var(--bad); border-left: 4px solid; padding-left: 8px; }
   .planclass { margin-top: 8px; }
   .planclass summary { cursor: pointer; display: flex; align-items: center; }
   .planclass ul { margin: 6px 0 0; }
+  .todaybox {
+    border: 2px solid var(--navy); border-radius: 12px; padding: 16px 18px; margin-bottom: 20px; background: #f9fafc;
+  }
+  .todayhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .todayhead h3 { margin: 0; color: var(--navy); font-size: 1.35rem; }
+  .todaynums { color: var(--muted); }
+  .todaynums strong { color: var(--navy); }
+  .todaytrack { height: 12px; margin: 10px 0 6px; }
+  .todayclass { background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--navy); border-radius: 8px; padding: 12px 14px; margin-top: 12px; }
+  .tchead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .tchead > span { display: flex; align-items: center; }
+  .checklist { list-style: none; padding-left: 0; margin: 8px 0 10px; }
+  .checklist li { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+  .check {
+    flex-shrink: 0; width: 18px; height: 18px; border: 2px solid #b9c0cc; border-radius: 5px;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-top: 2px;
+  }
+  .checklist li.done { color: var(--muted); text-decoration: line-through; }
+  .checklist li.done .check { background: var(--good); border-color: var(--good); color: #fff; text-decoration: none; }
+  .donecount { color: var(--good); font-weight: 600; }
+  .timerbtn { padding: 7px 12px; font-size: 0.88rem; background: #e7eaf0; color: var(--text); }
+  .timerbtn.running { background: var(--red); color: #fff; }
+  .ctimer { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .ctimer:empty { display: none; }
+  .studied { font-size: 0.9rem; color: var(--muted); margin-top: 6px; }
+  .ctimer .studied { margin-top: 0; }
+  .over { color: var(--bad); font-weight: 700; }
+  .plansettings { background: var(--bg); border-radius: 10px; padding: 4px 14px 12px; margin-bottom: 16px; }
+  .plansettings .row { align-items: flex-start; }
+  .plansettings input[type="number"], .plansettings input[type="time"], .plansettings input[type="date"] { width: 100%; min-height: 40px; }
+  .busyadd { display: flex; gap: 8px; }
+  .busyadd button { padding: 8px 14px; white-space: nowrap; }
+  .busylist { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .busylist:empty { display: none; }
+  .chip { background: #fff; color: var(--text); border: 1px solid var(--line); padding: 5px 10px; border-radius: 99px; font-weight: 500; font-size: 0.85rem; }
+  .busyday { background: #fafafa; border-left-color: #b9c0cc; }
+  .busytag { background: #fdecea; color: var(--bad); }
+  .warnbox { background: #fff4e5; border: 1px solid #f0c27b; color: #7a4b00; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; font-size: 0.92rem; }
   .history { margin: 10px 0 6px; }
   .hrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.9rem; }
   .hrow .hlabel { width: 120px; color: var(--muted); flex-shrink: 0; }
@@ -219,6 +257,8 @@
     <div id="setup">
       <p>Add each class you're studying for. Upload slides or paste notes, set the exam date, and quiz yourself on each class. Your finals plan then shows how to split your study time between them.</p>
 
+      <div id="todayWrap" class="todaybox hidden"></div>
+
       <div id="classList"></div>
 
       <div class="buttons" style="margin-top:4px;">
@@ -262,7 +302,26 @@
 
       <div id="finalsWrap" class="finals">
         <h3>Your finals plan</h3>
+        <div class="plansettings">
+          <div class="row">
+            <div>
+              <label for="maxHours">Max hours per day</label>
+              <input type="number" id="maxHours" min="0.5" max="16" step="0.5" value="3" autocomplete="off">
+            </div>
+            <div>
+              <label for="busyDate">Days I can't study</label>
+              <div class="busyadd"><input type="date" id="busyDate"><button id="addBusyBtn" class="secondary" type="button">Add day</button></div>
+            </div>
+            <div>
+              <label for="calTime">Calendar start time</label>
+              <input type="time" id="calTime" value="18:00" autocomplete="off">
+            </div>
+          </div>
+          <div id="busyList" class="busylist"></div>
+        </div>
         <div id="finalsSummary"></div>
+        <div class="buttons" style="margin-top:6px;"><button id="icsBtn" class="secondary hidden" type="button">Add to my calendar (.ics)</button></div>
+        <p class="hint hidden" id="icsHint">Opens in Apple Calendar or Outlook. For Google Calendar: Settings → Import &amp; export → choose this file.</p>
         <div id="finalsBody"></div>
       </div>
     </div>
@@ -429,7 +488,8 @@
   function saveClasses() {
     try {
       localStorage.setItem("ste-classes", JSON.stringify(state.classes.map(function (c) {
-        return { id: c.id, name: c.name, notes: c.notes, exam: c.exam, known: c.known };
+        return { id: c.id, name: c.name, notes: c.notes, exam: c.exam, known: c.known, planned: c.planned, spaced: c.spaced,
+                 doneOn: c.doneOn, studied: c.studied, timerStart: c.timerStart, firstEst: c.firstEst };
       })));
     } catch (e) {}
   }
@@ -438,7 +498,11 @@
   }
   function newClass(data) {
     data = data || {};
-    return { id: data.id || ("c" + Date.now() + Math.floor(Math.random() * 1000)), name: data.name || "", notes: data.notes || "", exam: data.exam || "", known: data.known || {} };
+    return {
+      id: data.id || ("c" + Date.now() + Math.floor(Math.random() * 1000)), name: data.name || "", notes: data.notes || "", exam: data.exam || "",
+      known: data.known || {}, planned: data.planned || {}, spaced: data.spaced || {}, doneOn: data.doneOn || {},
+      studied: data.studied || 0, timerStart: data.timerStart || null, firstEst: data.firstEst || null
+    };
   }
 
   // ---------- Reading uploaded files ----------
@@ -602,7 +666,9 @@
       '</div>' +
       '<p class="hint cfilestatus"></p>' +
       '<textarea class="cnotes" placeholder="Or paste your notes here. Lines like  Term: definition  work best."></textarea>' +
-      '<div class="ccfoot"><div class="cstatus"></div><button class="cquiz" type="button">Quiz this class</button></div>';
+      '<div class="ccfoot"><div class="cstatus"></div><button class="cquiz" type="button">Quiz this class</button></div>' +
+      '<div class="ctimer"></div>';
+    cls._card = card;
 
     var nameEl = card.querySelector(".cname"), examEl = card.querySelector(".cexam"), notesEl = card.querySelector(".cnotes");
     nameEl.value = cls.name;
@@ -640,7 +706,7 @@
 
   // Changing a class's notes resets its quiz results
   function setNotes(cls, text, card) {
-    if (text !== cls.notes) { cls.notes = text; cls.known = {}; }
+    if (text !== cls.notes) { cls.notes = text; cls.known = {}; cls.planned = {}; cls.spaced = {}; cls.doneOn = {}; cls.firstEst = null; }
     saveClasses();
     updateCardStatus(card, cls);
     renderFinals();
@@ -649,6 +715,8 @@
   function updateCardStatus(card, cls) {
     var el = card.querySelector(".cstatus");
     var est = estimateFor(cls);
+    var tm = card.querySelector(".ctimer"), sl = studiedLine(cls);
+    tm.innerHTML = cls.notes.trim() ? timerButton(cls) + (sl ? '<span class="studied">' + sl + "</span>" : "") : "";
     if (!cls.notes.trim()) { el.innerHTML = '<span class="muted">Add notes or slides to start.</span>'; return; }
     if (!est.asked) { el.innerHTML = '<span class="muted">' + est.total + " topics · not quizzed yet</span>"; return; }
     var pct = Math.round(est.pctKnown * 100);
@@ -656,102 +724,349 @@
       "<span><strong>" + pct + "% known</strong> · " + formatTime(est.minutes) + " left</span>";
   }
 
-  // ---------- Finals plan across all classes ----------
-  function renderFinals() {
-    var wrap = $("finalsWrap"), body = $("finalsBody"), sum = $("finalsSummary");
-    body.innerHTML = "";
+  // ---------- Plan settings (saved in this browser) ----------
+  var INTERVALS = [2, 4, 7]; // spaced review: days until a correct topic comes back
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function addDaysIso(iso, n) {
+    var d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n);
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+  function dayLabel(iso) {
+    var n = daysUntil(iso);
+    if (n === 0) return "Today";
+    if (n === 1) return "Tomorrow";
+    return new Date(iso + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "numeric", day: "numeric" });
+  }
+  function loadPlanSettings() {
+    var p;
+    try { p = JSON.parse(localStorage.getItem("ste-plan")) || {}; } catch (e) { p = {}; }
+    return { maxHours: p.maxHours > 0 ? p.maxHours : 3, busy: Array.isArray(p.busy) ? p.busy : [], calTime: p.calTime || "18:00" };
+  }
+  function savePlanSettings() { try { localStorage.setItem("ste-plan", JSON.stringify(state.plan)); } catch (e) {} }
+
+  // ---------- Recording a result for one topic ----------
+  function markTopic(cls, i, right) {
+    var today = isoDate(0);
+    cls.known[i] = right;
+    if (!right) { delete cls.spaced[i]; delete cls.doneOn[i]; return; }
+    if (!cls.doneOn[i]) cls.doneOn[i] = today;
+    var sp = cls.spaced[i];
+    if (!sp) cls.spaced[i] = { step: 0, last: today };
+    else if (sp.last !== today && addDaysIso(sp.last, INTERVALS[sp.step]) <= today) {
+      // A spaced review that was due: push the next one further out
+      cls.spaced[i] = { step: Math.min(sp.step + 1, INTERVALS.length - 1), last: today, reviewedOn: today };
+    }
+  }
+
+  // ---------- Study timer ----------
+  function studiedMin(c) { return (c.studied || 0) + (c.timerStart ? (Date.now() - c.timerStart) / 60000 : 0); }
+  function stopTimer(c) {
+    if (!c.timerStart) return;
+    c.studied = (c.studied || 0) + (Date.now() - c.timerStart) / 60000;
+    c.timerStart = null;
+  }
+  function toggleTimer(c) {
+    if (c.timerStart) stopTimer(c);
+    else { state.classes.forEach(stopTimer); c.timerStart = Date.now(); }
+    saveClasses();
+    refreshStatus();
+  }
+  function clock(min) {
+    var s = Math.floor(min * 60);
+    return Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60);
+  }
+  function timerButton(c) {
+    return '<button type="button" class="timerbtn' + (c.timerStart ? " running" : "") + '" data-cid="' + c.id + '">' +
+      (c.timerStart ? '■ Stop · <span class="timerlive" data-cid="' + c.id + '">' + clock(studiedMin(c) - (c.studied || 0)) + "</span>" : "▶ Start study timer") +
+      "</button>";
+  }
+  function studiedLine(c) {
+    var s = studiedMin(c);
+    if (s < 0.5 && !c.firstEst) return "";
+    var line = "Studied <strong>" + formatTime(s) + "</strong>";
+    if (c.firstEst) {
+      line += " · first estimate " + formatTime(c.firstEst);
+      var diff = s - c.firstEst;
+      if (s >= 1 && diff > 0) line += ' <span class="over">(' + formatTime(diff) + " over)</span>";
+    }
+    return line;
+  }
+
+  // ---------- Build the finals plan ----------
+  function computePlan() {
     var notes = [], ready = [];
     state.classes.forEach(function (c) {
       if (!c.notes.trim()) return;
-      var est = estimateFor(c), d = daysUntil(c.exam);
-      if (!est.asked) notes.push("Quiz yourself on <strong>" + escapeHtml(className(c)) + "</strong> to add it to the plan.");
-      else if (d === null) notes.push("Add an exam date for <strong>" + escapeHtml(className(c)) + "</strong> to add it to the plan.");
-      else if (d < 0) notes.push("The exam date for <strong>" + escapeHtml(className(c)) + "</strong> has passed.");
+      var est = estimateFor(c), d = daysUntil(c.exam), nm = "<strong>" + escapeHtml(className(c)) + "</strong>";
+      if (!est.asked) notes.push("Quiz yourself on " + nm + " to add it to the plan.");
+      else if (d === null) notes.push("Add an exam date for " + nm + " to add it to the plan.");
+      else if (d < 0) notes.push("The exam date for " + nm + " has passed.");
       else ready.push({ cls: c, est: est, examDay: d });
     });
+    var plan = { ready: ready, notes: notes, days: [], cap: state.plan.maxHours * 60, warnings: [] };
+    if (!ready.length) return plan;
 
-    if (!ready.length) {
-      sum.innerHTML = '<p class="hint">Once you\'ve added your classes, set their exam dates, and quizzed yourself on each one, you\'ll see how to split your study time here.</p>' +
-        (notes.length ? '<ul class="finalnotes"><li>' + notes.join("</li><li>") + "</li></ul>" : "");
+    var today = isoDate(0), cap = plan.cap, days = plan.days;
+    var lastExam = Math.max.apply(null, ready.map(function (r) { return r.examDay; }));
+    for (var d = 0; d <= lastExam; d++) {
+      var iso = isoDate(d);
+      days.push({ iso: iso, busy: state.plan.busy.indexOf(iso) !== -1, load: 0, byClass: {}, exams: [] });
+    }
+    ready.forEach(function (r) { days[r.examDay].exams.push(r); });
+
+    function slot(day, r) {
+      return days[day].byClass[r.cls.id] || (days[day].byClass[r.cls.id] = { min: 0, items: [], done: [], review: 0 });
+    }
+    function add(day, r, item) {
+      var s = slot(day, r);
+      s.min += item.min; s.items.push(item); days[day].load += item.min;
+    }
+
+    // Earliest exam first
+    ready.sort(function (a, b) { return a.examDay - b.examDay; });
+    ready.forEach(function (r) {
+      var c = r.cls, est = r.est, nm = "<strong>" + escapeHtml(className(c)) + "</strong>";
+      var lastDay = Math.max(0, r.examDay - 1); // finish the day before the exam
+      var allowed = [];
+      for (var d = 0; d <= lastDay; d++) if (!days[d].busy) allowed.push(d);
+      if (!allowed.length) {
+        notes.push("Every study day before your " + nm + " exam is marked busy, so its work is on those days anyway.");
+        for (d = 0; d <= lastDay; d++) allowed.push(d);
+      }
+      var reviewDay = allowed[allowed.length - 1];
+      var learnDays = allowed.length > 1 ? allowed.slice(0, -1) : allowed;
+
+      // Forget the scheduled day for topics you learned before today
+      Object.keys(c.planned).forEach(function (k) { if (c.known[k] && c.doneOn[k] !== today) delete c.planned[k]; });
+
+      // New material: topics you missed, then ones not quizzed yet
+      var learn = est.missed.map(function (i) { return { i: i, min: est.s.miss, tag: "missed" }; })
+        .concat(est.unasked.map(function (i) { return { i: i, min: est.unaskedMin, tag: "new" }; }));
+      learn.forEach(function (it) {
+        it.label = est.topics[it.i].label;
+        var pinIso = c.planned[it.i], pin;
+        learnDays.forEach(function (d) { if (days[d].iso === pinIso) pin = d; });
+        var day;
+        if (pin !== undefined && days[pin].load + it.min <= cap) day = pin; // keep yesterday's plan stable
+        else {
+          var fits = learnDays.filter(function (d) { return days[d].load + it.min <= cap; });
+          var pool = fits.length ? fits : learnDays;
+          day = pool.reduce(function (b, d) { return days[d].load < days[b].load ? d : b; }, pool[0]);
+        }
+        c.planned[it.i] = days[day].iso;
+        add(day, r, it);
+      });
+
+      // Spaced review: topics you got right come back after 2, 4, then 7 days
+      Object.keys(c.spaced).forEach(function (k) {
+        if (!c.known[k] || !est.topics[k]) return;
+        var sp = c.spaced[k];
+        var dueIdx = Math.max(0, daysUntil(addDaysIso(sp.last, INTERVALS[sp.step])));
+        if (dueIdx >= reviewDay) return; // the final review day covers it
+        var day = allowed.filter(function (d) { return d >= dueIdx && d < reviewDay; })[0];
+        if (day === undefined) return;
+        add(day, r, { i: +k, label: est.topics[k].label, min: est.s.review, tag: "spaced" });
+      });
+
+      // Ticked off today: topics you got right today
+      Object.keys(c.known).forEach(function (k) {
+        if (!c.known[k] || !est.topics[k]) return;
+        var sp = c.spaced[k];
+        if (c.doneOn[k] === today && c.planned[k]) slot(0, r).done.push({ i: +k, label: est.topics[k].label });
+        else if (sp && sp.reviewedOn === today) slot(0, r).done.push({ i: +k, label: est.topics[k].label, tag: "spaced" });
+      });
+
+      // Final review the day before the exam
+      var rv = est.knownCount * est.s.review, s = slot(reviewDay, r);
+      s.review = Math.max(rv, 0.01); s.min += rv; days[reviewDay].load += rv;
+    });
+
+    days.forEach(function (day) {
+      if (day.load > cap + 0.5) {
+        plan.warnings.push(dayLabel(day.iso) + " has " + formatTime(day.load) + " planned, more than your " + formatTime(cap) +
+          " limit. Start earlier, raise your limit, or free up a busy day.");
+      }
+    });
+    saveClasses();
+    return plan;
+  }
+
+  // ---------- Today ----------
+  function renderToday(plan) {
+    var wrap = $("todayWrap");
+    if (!plan.ready.length) { wrap.classList.add("hidden"); return; }
+    wrap.classList.remove("hidden");
+    var day = plan.days[0], todo = 0, done = 0, html = "";
+    var dateText = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+
+    plan.ready.forEach(function (r) {
+      var s = day.byClass[r.cls.id];
+      var exam = day.exams.indexOf(r) !== -1;
+      if (!s && !exam && !r.cls.timerStart) return;
+      s = s || { min: 0, items: [], done: [], review: 0 };
+      todo += s.items.length; done += s.done.length;
+      html += '<div class="todayclass" style="border-left-color:' + colorOf(r.cls) + '">' +
+        '<div class="tchead"><span><span class="dot" style="background:' + colorOf(r.cls) + '"></span><strong>' +
+        escapeHtml(className(r.cls)) + "</strong>" + (s.min >= 1 ? "&nbsp;· " + formatTime(s.min) : "") + "</span>" + timerButton(r.cls) + "</div>";
+      if (exam) html += '<div class="examflag" style="border-color:' + colorOf(r.cls) + '">Exam today. Good luck!</div>';
+      var sl = studiedLine(r.cls);
+      if (sl) html += '<div class="studied">' + sl + "</div>";
+      html += '<ul class="checklist">' +
+        s.done.map(function (it) {
+          return '<li class="done"><span class="check">✓</span>' + escapeHtml(it.label) + (it.tag === "spaced" ? ' <span class="tag">review</span>' : "") + "</li>";
+        }).join("") +
+        s.items.map(function (it) {
+          return '<li><span class="check"></span>' + escapeHtml(it.label) +
+            (it.tag === "new" ? ' <span class="tag">not quizzed yet</span>' : it.tag === "spaced" ? ' <span class="tag">spaced review</span>' : "") + "</li>";
+        }).join("") +
+        (s.review ? '<li><span class="check"></span>Review what you already know, then retake the quiz</li>' : "") +
+        "</ul>";
+      if (s.items.length) html += '<button type="button" class="secondary todayquiz" data-cid="' + r.cls.id + '">Quiz me on today\'s topics (' + s.items.length + ")</button>";
+      html += "</div>";
+    });
+
+    var total = todo + done;
+    var head = '<div class="todayhead"><div><h3>Today</h3><span class="muted">' + escapeHtml(dateText) + "</span></div>" +
+      '<div class="todaynums"><strong>' + formatTime(day.load) + "</strong> planned" + (total ? " · " + done + " of " + total + " done" : "") + "</div></div>";
+    if (total) head += '<div class="ktrack todaytrack"><div class="kfill" style="width:' + Math.round(done / total * 100) + '%"></div></div>';
+    if (day.busy) html = '<p class="muted">You marked today as a day you can\'t study, so nothing new is planned.</p>' + html;
+    else if (!html) html = '<p class="muted">Nothing planned for today. Check your finals plan below.</p>';
+    wrap.innerHTML = head + html + '<p class="hint">Topics get checked off automatically when you get them right in a quiz.</p>';
+  }
+
+  // ---------- Finals plan across all classes ----------
+  function renderFinals() {
+    var body = $("finalsBody"), sum = $("finalsSummary");
+    body.innerHTML = "";
+    renderBusyList();
+    var plan = computePlan();
+    state.lastPlan = plan;
+    renderToday(plan);
+    $("icsBtn").classList.toggle("hidden", !plan.ready.length);
+    $("icsHint").classList.toggle("hidden", !plan.ready.length);
+    var notesHtml = plan.notes.length ? '<ul class="finalnotes"><li>' + plan.notes.join("</li><li>") + "</li></ul>" : "";
+
+    if (!plan.ready.length) {
+      sum.innerHTML = '<p class="hint">Once you\'ve added your classes, set their exam dates, and quizzed yourself on each one, you\'ll see how to split your study time here.</p>' + notesHtml;
       return;
     }
 
-    // Study days run from today up to the day before the last exam
-    var lastExam = Math.max.apply(null, ready.map(function (r) { return r.examDay; }));
-    var numDays = Math.max(1, lastExam);
-    var days = [];
-    for (var d = 0; d < numDays; d++) days.push({ load: 0, byClass: {} });
-
-    function put(day, r, item) {
-      var slot = days[day].byClass[r.cls.id] || (days[day].byClass[r.cls.id] = { min: 0, items: [], review: false });
-      slot.min += item.min;
-      if (item.review) slot.review = true; else slot.items.push(item);
-      days[day].load += item.min;
-    }
-
-    // Earliest exam first; each topic goes on the lightest day before that class's exam
-    ready.sort(function (a, b) { return a.examDay - b.examDay; });
-    ready.forEach(function (r) {
-      var lastDay = Math.max(0, r.examDay - 1);          // finish the day before the exam
-      var learnLast = lastDay > 0 ? lastDay - 1 : 0;     // keep the last day for review
-      var items = r.est.missed.map(function (i) { return { label: r.est.topics[i].label, min: r.est.s.miss, tag: "missed" }; })
-        .concat(r.est.unasked.map(function (i) { return { label: r.est.topics[i].label, min: r.est.unaskedMin, tag: "new" }; }));
-      items.forEach(function (it) {
-        var best = 0;
-        for (var d = 1; d <= learnLast; d++) if (days[d].load < days[best].load) best = d;
-        put(best, r, it);
-      });
-      put(lastDay, r, { review: true, min: r.est.knownCount * r.est.s.review });
-    });
-
-    var total = ready.reduce(function (s, r) { return s + r.est.minutes; }, 0);
-    var busiest = days.reduce(function (m, x) { return Math.max(m, x.load); }, 0);
+    var total = plan.ready.reduce(function (s, r) { return s + r.est.minutes; }, 0);
+    var busiest = plan.days.reduce(function (m, x) { return Math.max(m, x.load); }, 0);
     sum.innerHTML =
       '<div class="finalstats">' +
         '<div class="stat"><div class="num">' + formatTime(total) + '</div><div class="lbl">Total study time left</div></div>' +
-        '<div class="stat"><div class="num">' + ready.length + '</div><div class="lbl">Class' + (ready.length > 1 ? "es" : "") + ' in the plan</div></div>' +
-        '<div class="stat"><div class="num">' + formatTime(busiest) + '</div><div class="lbl">Busiest day</div></div>' +
+        '<div class="stat"><div class="num">' + plan.ready.length + '</div><div class="lbl">Class' + (plan.ready.length > 1 ? "es" : "") + ' in the plan</div></div>' +
+        '<div class="stat"><div class="num">' + formatTime(busiest) + '</div><div class="lbl">Busiest day (limit ' + formatTime(plan.cap) + ")</div></div>" +
       "</div>" +
-      '<div class="classsplit">' + ready.map(function (r) {
+      '<div class="classsplit">' + plan.ready.map(function (r) {
         var share = total ? Math.round(r.est.minutes / total * 100) : 0;
         return '<div class="splitrow"><span class="dot" style="background:' + colorOf(r.cls) + '"></span>' +
           '<span class="splitname">' + escapeHtml(className(r.cls)) + "</span>" +
           '<span class="splittrack"><span style="width:' + share + "%;background:" + colorOf(r.cls) + '"></span></span>' +
           '<span class="splitval">' + formatTime(r.est.minutes) + " · " + share + "%</span></div>";
       }).join("") + "</div>" +
-      (notes.length ? '<ul class="finalnotes"><li>' + notes.join("</li><li>") + "</li></ul>" : "");
+      (plan.warnings.length ? '<div class="warnbox">' + plan.warnings.map(escapeHtml).join("<br>") + "</div>" : "") +
+      notesHtml;
 
-    // One card per day, plus exam markers
-    for (var day = 0; day <= lastExam; day++) {
-      var exams = ready.filter(function (r) { return r.examDay === day; });
-      var info = days[day];
-      var classesToday = info ? ready.filter(function (r) { return info.byClass[r.cls.id]; }) : [];
-      if (!classesToday.length && !exams.length) continue;
-
-      var date = todayMidnight(); date.setDate(date.getDate() + day);
-      var label = day === 0 ? "Today" : day === 1 ? "Tomorrow" : date.toLocaleDateString(undefined, { weekday: "short", month: "numeric", day: "numeric" });
-      var html = '<div class="planhead"><span>' + escapeHtml(label) + "</span><span>" + (info && info.load >= 1 ? formatTime(info.load) : "") + "</span></div>";
-      exams.forEach(function (r) {
+    plan.days.forEach(function (day) {
+      var classesToday = plan.ready.filter(function (r) { return day.byClass[r.cls.id]; });
+      if (!classesToday.length && !day.exams.length && !day.busy) return;
+      var over = day.load > plan.cap + 0.5;
+      var html = '<div class="planhead"><span>' + escapeHtml(dayLabel(day.iso)) + (day.busy ? ' <span class="tag busytag">busy</span>' : "") + "</span>" +
+        '<span class="' + (over ? "over" : "") + '">' + (day.load >= 1 ? formatTime(day.load) : "") + "</span></div>";
+      day.exams.forEach(function (r) {
         html += '<div class="examflag" style="border-color:' + colorOf(r.cls) + '">Exam: ' + escapeHtml(className(r.cls)) + "</div>";
       });
+      if (day.busy && !classesToday.length) html += '<p class="planreview">No studying planned.</p>';
       classesToday.forEach(function (r) {
-        var slot = info.byClass[r.cls.id];
+        var s = day.byClass[r.cls.id];
+        var count = s.items.length + s.done.length;
         html += '<details class="planclass"><summary><span class="dot" style="background:' + colorOf(r.cls) + '"></span>' +
-          "<strong>" + escapeHtml(className(r.cls)) + "</strong>&nbsp;· " + (slot.min >= 1 ? formatTime(slot.min) : "quick check") +
-          (slot.items.length ? " · " + slot.items.length + " topic" + (slot.items.length > 1 ? "s" : "") : "") + "</summary>";
-        if (slot.items.length) {
-          html += "<ul>" + slot.items.map(function (it) {
-            return "<li>" + escapeHtml(it.label) + (it.tag === "new" ? ' <span class="tag">not quizzed yet</span>' : "") + "</li>";
-          }).join("") + "</ul>";
+          "<strong>" + escapeHtml(className(r.cls)) + "</strong>&nbsp;· " + (s.min >= 1 ? formatTime(s.min) : "quick check") +
+          (count ? " · " + count + " topic" + (count > 1 ? "s" : "") : "") +
+          (s.done.length ? '&nbsp;·&nbsp;<span class="donecount">' + s.done.length + " done ✓</span>" : "") + "</summary>";
+        if (count) {
+          html += '<ul class="checklist">' +
+            s.done.map(function (it) { return '<li class="done"><span class="check">✓</span>' + escapeHtml(it.label) + "</li>"; }).join("") +
+            s.items.map(function (it) {
+              return '<li><span class="check"></span>' + escapeHtml(it.label) +
+                (it.tag === "new" ? ' <span class="tag">not quizzed yet</span>' : it.tag === "spaced" ? ' <span class="tag">spaced review</span>' : "") + "</li>";
+            }).join("") + "</ul>";
         }
-        if (slot.review) html += '<p class="planreview">Review what you already know, then retake the quiz.</p>';
+        if (s.review) html += '<p class="planreview">Review what you already know, then retake the quiz.</p>';
         html += "</details>";
       });
       var div = document.createElement("div");
-      div.className = "planday";
+      div.className = "planday" + (day.busy ? " busyday" : "");
       div.innerHTML = html;
       body.appendChild(div);
-    }
+    });
+  }
+
+  function renderBusyList() {
+    var box = $("busyList");
+    box.innerHTML = "";
+    state.plan.busy.forEach(function (iso) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = dayLabel(iso) + " ×";
+      b.title = "Remove this busy day";
+      b.addEventListener("click", function () {
+        state.plan.busy = state.plan.busy.filter(function (x) { return x !== iso; });
+        savePlanSettings(); renderFinals();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  // Refresh everything that shows progress, without rebuilding the note boxes
+  function refreshStatus() {
+    state.classes.forEach(function (c) { if (c._card) updateCardStatus(c._card, c); });
+    renderFinals();
+  }
+
+  // ---------- Calendar export (.ics works with Apple, Google and Outlook) ----------
+  function exportCalendar() {
+    var plan = state.lastPlan;
+    if (!plan || !plan.ready.length) return;
+    var t = (state.plan.calTime || "18:00").split(":"), startMin = (+t[0]) * 60 + (+t[1] || 0);
+    var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    function esc(s) { return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n"); }
+    function dt(iso, min) { return iso.replace(/-/g, "") + "T" + pad(Math.floor(min / 60)) + pad(min % 60) + "00"; }
+    function fold(l) { var out = ""; while (l.length > 73) { out += l.slice(0, 73) + "\r\n "; l = l.slice(73); } return out + l; }
+    var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Study Time Estimator//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Finals study plan"];
+    var n = 0;
+    plan.days.forEach(function (day) {
+      var cursor = startMin;
+      plan.ready.forEach(function (r) {
+        var s = day.byClass[r.cls.id];
+        if (!s || s.min < 1) return;
+        var dur = Math.max(15, Math.ceil(s.min / 5) * 5);
+        var end = Math.min(cursor + dur, 23 * 60 + 59);
+        if (end <= cursor) return;
+        var desc = s.items.map(function (it) { return "- " + it.label; }).join("\n") +
+          (s.review ? (s.items.length ? "\n" : "") + "- Review what you already know, then retake the quiz" : "");
+        lines.push("BEGIN:VEVENT", "UID:ste-" + (n++) + "-" + day.iso + "@study-time-estimator", "DTSTAMP:" + stamp,
+          "DTSTART:" + dt(day.iso, cursor), "DTEND:" + dt(day.iso, end),
+          "SUMMARY:" + esc("Study: " + className(r.cls) + " (" + formatTime(s.min) + ")"),
+          "DESCRIPTION:" + esc(desc), "END:VEVENT");
+        cursor = end;
+      });
+      day.exams.forEach(function (r) {
+        lines.push("BEGIN:VEVENT", "UID:ste-exam-" + (n++) + "@study-time-estimator", "DTSTAMP:" + stamp,
+          "DTSTART;VALUE=DATE:" + day.iso.replace(/-/g, ""), "DTEND;VALUE=DATE:" + addDaysIso(day.iso, 1).replace(/-/g, ""),
+          "SUMMARY:" + esc("Exam: " + className(r.cls)), "END:VEVENT");
+      });
+    });
+    lines.push("END:VCALENDAR");
+    var blob = new Blob([lines.map(fold).join("\r\n")], { type: "text/calendar" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "finals-study-plan.ics";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
 
   // ---------- Progress history per class (saved in this browser) ----------
@@ -802,7 +1117,9 @@
     $("solution").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function start(cls, missedOnly) {
+  function start(cls, mode, only) {
+    if (mode === true) mode = "missed";
+    var missedOnly = mode === "missed" || mode === "today";
     $("setupError").textContent = "";
     var topics = parseNotes(cls.notes);
     if (topics.length < 4) {
@@ -812,7 +1129,7 @@
     }
     state.current = cls;
     state.topics = topics;
-    var indexes = missedOnly ? estimateFor(cls, topics).missed : topics.map(function (_, i) { return i; });
+    var indexes = only ? only.slice() : mode === "missed" ? estimateFor(cls, topics).missed : topics.map(function (_, i) { return i; });
     var all = buildQuestions(topics, shuffle(indexes));
     if (!missedOnly && all.length < 3) {
       $("setupError").textContent = className(cls) + ": I couldn't build enough questions from these notes. Try the “Term: definition” format.";
@@ -827,6 +1144,8 @@
     state.mode = $("answerMode").value;
     state.rounds = state.mode === "match" ? buildRounds(state.questions) : null;
     state.missedOnly = !!missedOnly;
+    state.quizMode = mode || "all";
+    state.quizLabel = mode === "missed" ? " · missed topics" : mode === "today" ? " · today's topics" : "";
     showSection("quiz");
     renderQuestion();
   }
@@ -862,7 +1181,7 @@
     $("checkBtn").classList.add("hidden");
     var box = $("options");
     box.innerHTML = "";
-    var label = className(state.current) + (state.missedOnly ? " · missed topics" : "");
+    var label = className(state.current) + state.quizLabel;
 
     if (state.mode === "match") {
       var round = state.rounds[state.index], totalR = state.rounds.length;
@@ -920,7 +1239,7 @@
     Array.prototype.forEach.call(rows, function (row) {
       var q = state.questions[+row.dataset.q], sel = row.querySelector(".matchsel");
       var ok = sel.value === q.answer;
-      state.current.known[q.topic] = ok;
+      markTopic(state.current, q.topic, ok);
       if (ok) { right++; state.correct++; row.classList.add("correct"); }
       else {
         row.classList.add("wrong");
@@ -940,7 +1259,7 @@
   function record(right) {
     var q = state.questions[state.index];
     state.answered = true;
-    state.current.known[q.topic] = right;
+    markTopic(state.current, q.topic, right);
     if (right) {
       state.correct++;
       $("feedback").innerHTML = '<span style="color:var(--good)">Correct!</span>';
@@ -965,11 +1284,12 @@
     saveClasses();
     var est = estimateFor(cls, state.topics);
     var pctKnown = Math.round(est.pctKnown * 100);
+    if (cls.firstEst == null) { cls.firstEst = Math.round(est.minutes); saveClasses(); }
 
     $("resultsClass").textContent = className(cls);
     $("timeTotal").textContent = formatTime(est.minutes);
     $("statScore").textContent = state.correct + "/" + asked + " (" + Math.round(state.correct / asked * 100) + "%)";
-    $("statScoreLbl").textContent = state.missedOnly ? "Score on missed topics" : "Quiz score";
+    $("statScoreLbl").textContent = state.quizMode === "today" ? "Score on today's topics" : state.missedOnly ? "Score on missed topics" : "Quiz score";
     $("statTopics").textContent = est.total;
     $("statWeak").textContent = est.weak;
 
@@ -1010,7 +1330,10 @@
     renderClassList();
     renderFinals();
     showSection("setup");
-    setTimeout(function () { $("finalsWrap").scrollIntoView({ behavior: "smooth", block: "start" }); }, 50);
+    setTimeout(function () {
+      var target = $("todayWrap").classList.contains("hidden") ? $("finalsWrap") : $("todayWrap");
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
   }
 
   // ---------- Events ----------
@@ -1028,6 +1351,7 @@
     renderFinals();
   });
   $("backBtn").addEventListener("click", backToClasses);
+  $("backBtn").textContent = "See today & my finals plan →";
   $("retryBtn").addEventListener("click", function () { start(state.current, false); });
   $("missedBtn").addEventListener("click", function () { start(state.current, true); });
   $("nextBtn").addEventListener("click", next);
@@ -1039,7 +1363,46 @@
     $("progressWrap").classList.add("hidden");
   });
 
+  $("maxHours").addEventListener("change", function () {
+    var v = parseFloat($("maxHours").value);
+    state.plan.maxHours = v > 0 ? v : 3;
+    savePlanSettings(); renderFinals();
+  });
+  $("calTime").addEventListener("change", function () { state.plan.calTime = $("calTime").value || "18:00"; savePlanSettings(); });
+  $("addBusyBtn").addEventListener("click", function () {
+    var v = $("busyDate").value;
+    if (!v) return;
+    if (state.plan.busy.indexOf(v) === -1) { state.plan.busy.push(v); state.plan.busy.sort(); }
+    $("busyDate").value = "";
+    savePlanSettings(); renderFinals();
+  });
+  $("icsBtn").addEventListener("click", exportCalendar);
+  document.addEventListener("click", function (e) {
+    var tb = e.target.closest(".timerbtn");
+    if (tb) {
+      var c = state.classes.filter(function (x) { return x.id === tb.dataset.cid; })[0];
+      if (c) toggleTimer(c);
+      return;
+    }
+    var tq = e.target.closest(".todayquiz");
+    if (tq && state.lastPlan) {
+      var cls = state.classes.filter(function (x) { return x.id === tq.dataset.cid; })[0];
+      var s = cls && state.lastPlan.days[0].byClass[cls.id];
+      if (s && s.items.length) start(cls, "today", s.items.map(function (it) { return it.i; }));
+    }
+  });
+  // Tick running timers every second
+  setInterval(function () {
+    document.querySelectorAll(".timerlive").forEach(function (el) {
+      var c = state.classes.filter(function (x) { return x.id === el.dataset.cid; })[0];
+      if (c && c.timerStart) el.textContent = clock((Date.now() - c.timerStart) / 60000);
+    });
+  }, 1000);
+
   // ---------- Start up ----------
+  state.plan = loadPlanSettings();
+  $("maxHours").value = state.plan.maxHours;
+  $("calTime").value = state.plan.calTime;
   $("missMin").value = $("missMin").defaultValue;
   $("reviewMin").value = $("reviewMin").defaultValue;
   state.classes = loadClasses().map(newClass);
