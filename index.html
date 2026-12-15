@@ -558,32 +558,92 @@
   }
 
   // ---------- Reading uploaded files ----------
-  function readPdf(file) {
+  // ---------- Reading text out of images (OCR), only when a page has no real text ----------
+  // Tesseract runs in the browser; it downloads once (~7 MB) the first time it's needed.
+  var OCR = {
+    script: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js",
+    workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+    corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
+    langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int"
+  };
+  var ocrWorker = null;
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var el = document.createElement("script");
+      el.src = src; el.onload = resolve;
+      el.onerror = function () { reject(new Error("load failed")); };
+      document.head.appendChild(el);
+    });
+  }
+  function getOcr(progress) {
+    if (ocrWorker) return ocrWorker;
+    progress("Getting the image reader ready (one-time download, about 7 MB)…");
+    ocrWorker = (window.Tesseract ? Promise.resolve() : loadScript(OCR.script)).then(function () {
+      return Tesseract.createWorker("eng", 1, { workerPath: OCR.workerPath, corePath: OCR.corePath, langPath: OCR.langPath });
+    }).catch(function () {
+      ocrWorker = null;
+      throw new Error("Some slides are images, and the image reader couldn't load. Check your internet connection and try again, or paste the text instead.");
+    });
+    return ocrWorker;
+  }
+  function ocrImage(img, progress, label) {
+    return getOcr(progress).then(function (worker) {
+      progress(label);
+      return worker.recognize(img);
+    }).then(function (r) { return cleanOcr(r.data.text); });
+  }
+  // OCR adds stray symbols and broken bits; keep only lines with real words
+  function cleanOcr(text) {
+    return text.split(/\r?\n/).map(function (l) {
+      return l.replace(/^[\s+«»¢©®■□➢✓✔|~—–*-]+(?=[A-Za-z0-9(])/, "• ").replace(/\s+[a-z]$/, "").trim();
+    }).filter(function (l) {
+      var letters = (l.match(/[A-Za-z]/g) || []).length;
+      return letters >= 4 && letters / l.length > 0.5;
+    }).join("\n");
+  }
+
+  function readPdf(file, progress) {
     if (!window.pdfjsLib) return Promise.reject(new Error("The PDF reader didn't load. Check your internet connection and try again."));
     pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    var scanned = 0;
     return file.arrayBuffer().then(function (buf) {
       return pdfjsLib.getDocument({ data: buf }).promise;
     }).then(function (pdf) {
-      var pages = [];
-      for (var i = 1; i <= pdf.numPages; i++) pages.push(i);
-      return Promise.all(pages.map(function (n) {
-        return pdf.getPage(n).then(function (p) { return p.getTextContent(); }).then(function (tc) {
-          var out = "";
-          tc.items.forEach(function (it) { out += it.str + (it.hasEOL ? "\n" : " "); });
-          return out;
-        });
-      }));
-    }).then(function (texts) { return texts.join("\n"); });
+      var texts = [], chain = Promise.resolve();
+      for (var n = 1; n <= pdf.numPages; n++) (function (n) {
+        chain = chain.then(function () {
+          progress("Reading page " + n + " of " + pdf.numPages + "…");
+          return pdf.getPage(n);
+        }).then(function (page) {
+          return page.getTextContent().then(function (tc) {
+            var out = "";
+            tc.items.forEach(function (it) { out += it.str + (it.hasEOL ? "\n" : " "); });
+            if (out.replace(/\s/g, "").length >= 20) return out;
+            // Almost no text on this page: it's probably a picture, so scan it
+            var vp = page.getViewport({ scale: 2 });
+            var canvas = document.createElement("canvas");
+            canvas.width = vp.width; canvas.height = vp.height;
+            return page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise.then(function () {
+              scanned++;
+              return ocrImage(canvas, progress, "Scanning page " + n + " of " + pdf.numPages + " (it's an image)…");
+            }).then(function (t) { return out + "\n" + t; });
+          });
+        }).then(function (t) { texts[n - 1] = t; });
+      })(n);
+      return chain.then(function () { return { text: texts.join("\n"), scanned: scanned }; });
+    });
   }
-  function readPptx(file) {
+  function readPptx(file, progress) {
     if (!window.JSZip) return Promise.reject(new Error("The PowerPoint reader didn't load. Check your internet connection and try again."));
-    return JSZip.loadAsync(file).then(function (zip) {
-      var names = Object.keys(zip.files).filter(function (n) { return /^ppt\/slides\/slide\d+\.xml$/.test(n); });
+    var zip, names;
+    return JSZip.loadAsync(file).then(function (z) {
+      zip = z;
+      names = Object.keys(zip.files).filter(function (n) { return /^ppt\/slides\/slide\d+\.xml$/.test(n); });
       names.sort(function (a, b) { return parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10); });
       return Promise.all(names.map(function (n) { return zip.file(n).async("string"); }));
     }).then(function (xmls) {
-      var parser = new DOMParser();
-      return xmls.map(function (xml) {
+      var parser = new DOMParser(), scanned = 0;
+      var slideTexts = xmls.map(function (xml) {
         var doc = parser.parseFromString(xml, "application/xml");
         var lines = [];
         // Tables: each row becomes "first cell: the rest"
@@ -605,7 +665,28 @@
           if (line.trim()) lines.push(line.trim());
         }
         return lines.join("\n");
-      }).join("\n");
+      });
+      // Slides that are mostly pictures: scan their images, one slide at a time
+      var chain = Promise.resolve();
+      slideTexts.forEach(function (txt, k) {
+        if (txt.split(/\s+/).filter(Boolean).length >= 12) return;
+        var relPath = names[k].replace("slides/", "slides/_rels/") + ".rels";
+        if (!zip.file(relPath)) return;
+        chain = chain.then(function () { return zip.file(relPath).async("string"); }).then(function (rels) {
+          var media = [], re = /Target="\.\.\/media\/([^"]+\.(?:png|jpe?g|gif|bmp|webp))"/gi, m;
+          while ((m = re.exec(rels))) media.push("ppt/media/" + m[1]);
+          var inner = Promise.resolve();
+          media.forEach(function (path) {
+            if (!zip.file(path)) return;
+            inner = inner.then(function () { return zip.file(path).async("blob"); }).then(function (blob) {
+              scanned++;
+              return ocrImage(blob, progress, "Scanning images on slide " + (k + 1) + " of " + names.length + "…");
+            }).then(function (t) { if (t) slideTexts[k] += "\n" + t; });
+          });
+          return inner;
+        });
+      });
+      return chain.then(function () { return { text: slideTexts.join("\n"), scanned: scanned }; });
     });
   }
   function tidyExtracted(text) {
@@ -619,13 +700,19 @@
     });
     return out.join("\n");
   }
-  function readAnyFile(f) {
+  function readAnyFile(f, progress) {
+    progress = progress || function () {};
     var name = f.name.toLowerCase();
-    if (name.endsWith(".pdf")) return readPdf(f).then(tidyExtracted);
-    if (name.endsWith(".pptx")) return readPptx(f).then(tidyExtracted);
+    function tidy(r) { return { text: tidyExtracted(r.text), scanned: r.scanned }; }
+    if (name.endsWith(".pdf")) return readPdf(f, progress).then(tidy);
+    if (name.endsWith(".pptx")) return readPptx(f, progress).then(tidy);
     if (name.endsWith(".ppt")) return Promise.reject(new Error("Old .ppt files can't be read. In PowerPoint, save it as .pptx or PDF first."));
-    return f.text();
+    if (/\.(png|jpe?g|gif|bmp|webp)$/.test(name) || /^image\//.test(f.type)) {
+      return ocrImage(f, progress, "Scanning " + f.name + "…").then(function (t) { return tidy({ text: t, scanned: 1 }); });
+    }
+    return f.text().then(function (t) { return { text: t, scanned: 0 }; });
   }
+
 
   // ---------- Parse notes into topics ----------
   // Split "Term: definition", "Term = definition" or "Term - definition".
@@ -664,7 +751,7 @@
     return HEADING.test(term) || (/\d/.test(term) && isTitleCase(def));
   }
 
-  var LIST_MARK = /^(?:[-*•·▪◦‣>–—]+|\(?\d+[.)]|\(?[a-z][.)](?=\s)|\(?(?:i|ii|iii|iv|v|vi|vii|viii|ix|x)[.)](?=\s))\s*/i;
+  var LIST_MARK = /^(?:[-*•·▪◦‣>–—+«»¢]+|\(?\d+[.)]|\(?[a-z][.)](?=\s)|\(?(?:i|ii|iii|iv|v|vi|vii|viii|ix|x)[.)](?=\s))\s*/i;
   function stripMark(line) { return line.trim().replace(LIST_MARK, "").trim(); }
   function looksLikeTermLine(line) {
     var words = line.split(/\s+/);
@@ -897,8 +984,8 @@
       '</div>' +
       '<div class="row">' +
         '<div><label>Exam date</label><input type="date" class="cexam"></div>' +
-        '<div style="flex:2 1 260px;"><label>Upload slides or notes (.pdf, .pptx, .txt)</label>' +
-        '<input type="file" class="cfile" accept=".pdf,.pptx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain"></div>' +
+        '<div style="flex:2 1 260px;"><label>Upload slides or notes (.pdf, .pptx, .txt, or a photo)</label>' +
+        '<input type="file" class="cfile" accept=".pdf,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,image/*"></div>' +
       '</div>' +
       '<p class="hint cfilestatus"></p>' +
       '<details class="notesbox"' + (cls.notes.trim() ? "" : " open") + '><summary class="notessum"></summary>' +
@@ -928,15 +1015,19 @@
       if (!f) return;
       var status = card.querySelector(".cfilestatus");
       status.textContent = "Reading " + f.name + "…";
-      readAnyFile(f).then(function (text) {
-        if (!text.trim()) throw new Error("I couldn't find any text in that file. Slides that are only pictures can't be read, so paste the text instead.");
+      readAnyFile(f, function (msg) { status.textContent = msg; }).then(function (res) {
+        var text = res.text;
+        if (!text.trim()) throw new Error("I couldn't find any readable text in that file. Try a clearer copy, or paste the text instead.");
         notesEl.value = text;
         setNotes(cls, text, card);
         card.querySelector(".topicsbox").open = true;
         renderTopicEditor(card, cls);
         if (!cls.name.trim()) { cls.name = f.name.replace(/\.[^.]+$/, ""); nameEl.value = cls.name; saveClasses(); }
         var n = classTopics(cls).length;
-        status.textContent = "Loaded " + f.name + ": found " + n + " topic" + (n === 1 ? "" : "s") + ". Check the topics below, then quiz this class.";
+        status.textContent = "Loaded " + f.name + ": found " + n + " topic" + (n === 1 ? "" : "s") + ". " +
+          (res.scanned ? res.scanned + (res.scanned === 1 ? " image was" : " images were") +
+            " scanned for text, so there may be small mistakes. " : "") +
+          "Check the topics below, then quiz this class.";
       }).catch(function (err) {
         status.textContent = err.message || "Something went wrong reading that file.";
       });
