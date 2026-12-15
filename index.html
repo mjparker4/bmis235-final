@@ -194,6 +194,11 @@
   .donecount { color: var(--good); font-weight: 600; }
   .timerbtn { padding: 7px 12px; font-size: 0.88rem; background: #e7eaf0; color: var(--text); }
   .timerbtn.running { background: var(--red); color: #fff; }
+  .timerbtn.pausedbtn { background: #fff4e5; color: #7a4b00; border: 1px solid #f0c27b; }
+  .timerbtn.stopbtn { background: #fff; color: var(--text); border: 1px solid var(--line); }
+  .timergroup { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .pausedtag { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  .timerlive { font-variant-numeric: tabular-nums; }
   .ctimer { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
   .ctimer:empty { display: none; }
   .studied { font-size: 0.9rem; color: var(--muted); margin-top: 6px; }
@@ -489,7 +494,8 @@
     try {
       localStorage.setItem("ste-classes", JSON.stringify(state.classes.map(function (c) {
         return { id: c.id, name: c.name, notes: c.notes, exam: c.exam, known: c.known, planned: c.planned, spaced: c.spaced,
-                 doneOn: c.doneOn, studied: c.studied, timerStart: c.timerStart, firstEst: c.firstEst };
+                 doneOn: c.doneOn, studied: c.studied, timerStart: c.timerStart, firstEst: c.firstEst,
+                 sessionMin: c.sessionMin, paused: c.paused };
       })));
     } catch (e) {}
   }
@@ -501,7 +507,8 @@
     return {
       id: data.id || ("c" + Date.now() + Math.floor(Math.random() * 1000)), name: data.name || "", notes: data.notes || "", exam: data.exam || "",
       known: data.known || {}, planned: data.planned || {}, spaced: data.spaced || {}, doneOn: data.doneOn || {},
-      studied: data.studied || 0, timerStart: data.timerStart || null, firstEst: data.firstEst || null
+      studied: data.studied || 0, timerStart: data.timerStart || null, firstEst: data.firstEst || null,
+      sessionMin: data.sessionMin || 0, paused: !!data.paused
     };
   }
 
@@ -760,14 +767,29 @@
 
   // ---------- Study timer ----------
   function studiedMin(c) { return (c.studied || 0) + (c.timerStart ? (Date.now() - c.timerStart) / 60000 : 0); }
-  function stopTimer(c) {
+  // A session can be running (timerStart set), paused (paused true) or off
+  function sessionMin(c) { return (c.sessionMin || 0) + (c.timerStart ? (Date.now() - c.timerStart) / 60000 : 0); }
+  function pauseTimer(c) {
     if (!c.timerStart) return;
-    c.studied = (c.studied || 0) + (Date.now() - c.timerStart) / 60000;
+    var add = (Date.now() - c.timerStart) / 60000;
+    c.studied = (c.studied || 0) + add;
+    c.sessionMin = (c.sessionMin || 0) + add;
     c.timerStart = null;
+    c.paused = true;
   }
-  function toggleTimer(c) {
-    if (c.timerStart) stopTimer(c);
-    else { state.classes.forEach(stopTimer); c.timerStart = Date.now(); }
+  function timerAction(c, action) {
+    if (action === "start" || action === "resume") {
+      state.classes.forEach(function (o) { if (o !== c) pauseTimer(o); }); // only one class at a time
+      c.timerStart = Date.now();
+      c.paused = false;
+      if (action === "start") c.sessionMin = 0;
+    } else if (action === "pause") {
+      pauseTimer(c);
+    } else if (action === "stop") {
+      pauseTimer(c);
+      c.paused = false;
+      c.sessionMin = 0;
+    }
     saveClasses();
     refreshStatus();
   }
@@ -776,9 +798,18 @@
     return Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60);
   }
   function timerButton(c) {
-    return '<button type="button" class="timerbtn' + (c.timerStart ? " running" : "") + '" data-cid="' + c.id + '">' +
-      (c.timerStart ? '■ Stop · <span class="timerlive" data-cid="' + c.id + '">' + clock(studiedMin(c) - (c.studied || 0)) + "</span>" : "▶ Start study timer") +
-      "</button>";
+    var live = '<span class="timerlive" data-cid="' + c.id + '">' + clock(sessionMin(c)) + "</span>";
+    function btn(action, label, cls) {
+      return '<button type="button" class="timerbtn ' + (cls || "") + '" data-cid="' + c.id + '" data-action="' + action + '">' + label + "</button>";
+    }
+    if (c.timerStart) {
+      return '<span class="timergroup">' + btn("pause", "❚❚ Pause · " + live, "running") + btn("stop", "■ Stop", "stopbtn") + "</span>";
+    }
+    if (c.paused) {
+      return '<span class="timergroup">' + btn("resume", "▶ Resume · " + live + ' <span class="pausedtag">paused</span>', "pausedbtn") +
+        btn("stop", "■ Stop", "stopbtn") + "</span>";
+    }
+    return btn("start", "▶ Start study timer");
   }
   function studiedLine(c) {
     var s = studiedMin(c);
@@ -902,7 +933,7 @@
     plan.ready.forEach(function (r) {
       var s = day.byClass[r.cls.id];
       var exam = day.exams.indexOf(r) !== -1;
-      if (!s && !exam && !r.cls.timerStart) return;
+      if (!s && !exam && !r.cls.timerStart && !r.cls.paused) return;
       s = s || { min: 0, items: [], done: [], review: 0 };
       todo += s.items.length; done += s.done.length;
       html += '<div class="todayclass" style="border-left-color:' + colorOf(r.cls) + '">' +
@@ -1381,7 +1412,7 @@
     var tb = e.target.closest(".timerbtn");
     if (tb) {
       var c = state.classes.filter(function (x) { return x.id === tb.dataset.cid; })[0];
-      if (c) toggleTimer(c);
+      if (c) timerAction(c, tb.dataset.action);
       return;
     }
     var tq = e.target.closest(".todayquiz");
@@ -1395,7 +1426,7 @@
   setInterval(function () {
     document.querySelectorAll(".timerlive").forEach(function (el) {
       var c = state.classes.filter(function (x) { return x.id === el.dataset.cid; })[0];
-      if (c && c.timerStart) el.textContent = clock((Date.now() - c.timerStart) / 60000);
+      if (c && c.timerStart) el.textContent = clock(sessionMin(c));
     });
   }, 1000);
 
