@@ -115,6 +115,7 @@
   .stat .num { font-size: 1.5rem; font-weight: 700; }
   .stat .lbl { color: var(--muted); font-size: 0.85rem; }
   ul.missed li { margin-bottom: 8px; }
+  .quiztop { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   .known { margin: 18px 0 8px; }
   .known .klabel { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 6px; }
   .known .ktrack { height: 26px; background: #fdecea; border-radius: 99px; overflow: hidden; }
@@ -142,8 +143,10 @@
   }
   .classcard .row { align-items: flex-start; }
   .cchead { display: flex; gap: 12px; align-items: center; }
+  .cremove { flex-shrink: 0; }
+  .classcard input[type="file"] { max-width: 100%; }
   .cname {
-    flex: 1; font: inherit; font-size: 1.1rem; font-weight: 700; color: var(--navy);
+    flex: 1; min-width: 0; width: 100%; font: inherit; font-size: 1.1rem; font-weight: 700; color: var(--navy);
     border: none; border-bottom: 2px solid var(--line); padding: 6px 2px;
   }
   .cname:focus { outline: none; border-bottom-color: var(--navy); }
@@ -293,6 +296,9 @@
         <a href="#finalsWrap">Finals plan</a>
       </nav>
 
+      <div id="saveWarn" class="warnbox hidden">Your browser ran out of space to save your notes, so changes won't be kept after you close this page.
+        Remove a class you don't need, or paste only the slides you're studying instead of the whole file.</div>
+
       <div id="todayWrap" class="todaybox hidden"></div>
 
       <div id="classList"></div>
@@ -364,7 +370,8 @@
 
     <!-- Step 2: quiz -->
     <div id="quiz" class="hidden">
-      <div class="progress" id="progressText"></div>
+      <div class="quiztop"><div class="progress" id="progressText"></div>
+        <button type="button" class="linkbtn" id="exitQuizBtn">✕ Exit quiz</button></div>
       <div class="bar"><div id="progressBar"></div></div>
       <div class="question" id="questionText"></div>
       <div class="options" id="options"></div>
@@ -518,9 +525,11 @@
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
   function className(c) { return c.name.trim() || "Untitled class"; }
+  function hasContent(c) { return !!(c.notes.trim() || (c.extra && c.extra.length)); }
   function colorOf(c) { return COLORS[state.classes.indexOf(c) % COLORS.length]; }
 
   // ---------- Saving classes in this browser ----------
+  var saveWarned = false;
   function saveClasses() {
     try {
       localStorage.setItem("ste-classes", JSON.stringify(state.classes.map(function (c) {
@@ -528,7 +537,11 @@
                  doneOn: c.doneOn, studied: c.studied, timerStart: c.timerStart, firstEst: c.firstEst,
                  sessionMin: c.sessionMin, paused: c.paused, hidden: c.hidden, edits: c.edits, extra: c.extra, idKeys: true };
       })));
-    } catch (e) {}
+      $("saveWarn").classList.add("hidden");
+    } catch (e) {
+      $("saveWarn").classList.remove("hidden");
+      if (!saveWarned) { saveWarned = true; $("saveWarn").scrollIntoView({ block: "center" }); }
+    }
   }
   function loadClasses() {
     var list;
@@ -724,6 +737,7 @@
       if (ch === "(" || ch === "[") { depth++; continue; }
       if ((ch === ")" || ch === "]") && depth) { depth--; continue; }
       if (depth) continue;
+      if (ch === ":" && (/\d/.test(line[i - 1] || "") && /\d/.test(line[i + 1] || "") || line.slice(i + 1, i + 3) === "//")) continue;
       var isSep = ch === ":" || ch === "=" || ch === "→" ||
         ((ch === "-" || ch === "–" || ch === "—") && line[i - 1] === " " && line[i + 1] === " ");
       if (!isSep) continue;
@@ -751,7 +765,7 @@
     return HEADING.test(term) || (/\d/.test(term) && isTitleCase(def));
   }
 
-  var LIST_MARK = /^(?:[-*•·▪◦‣>–—+«»¢]+|\(?\d+[.)]|\(?[a-z][.)](?=\s)|\(?(?:i|ii|iii|iv|v|vi|vii|viii|ix|x)[.)](?=\s))\s*/i;
+  var LIST_MARK = /^(?:[-*•·▪◦‣>–—+«»¢]+(?=\s|[A-Za-z(])|\(?\d+[.)](?=\s)|\(?[a-z][.)](?=\s)|\(?(?:i|ii|iii|iv|v|vi|vii|viii|ix|x)[.)](?=\s))\s*/i;
   function stripMark(line) { return line.trim().replace(LIST_MARK, "").trim(); }
   function looksLikeTermLine(line) {
     var words = line.split(/\s+/);
@@ -791,7 +805,7 @@
         n++;
         continue;
       }
-      line.split(/(?<=[.!?])\s+/).forEach(function (s) {
+      line.replace(/([.!?])\s+/g, "$1\n").split("\n").forEach(function (s) {
         s = s.trim();
         if (s.split(/\s+/).length >= 6) topics.push(makeSentence(s));
       });
@@ -1002,13 +1016,23 @@
 
     nameEl.addEventListener("input", function () { cls.name = nameEl.value; saveClasses(); renderFinals(); });
     examEl.addEventListener("change", function () { cls.exam = examEl.value; saveClasses(); updateCardStatus(card, cls); renderFinals(); });
-    notesEl.addEventListener("input", function () { setNotes(cls, notesEl.value, card); });
+    var typingTimer = null;
+    notesEl.addEventListener("input", function () {
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(function () { setNotes(cls, notesEl.value, card); }, 350);
+    });
+    notesEl.addEventListener("blur", function () { clearTimeout(typingTimer); if (notesEl.value !== cls.notes) setNotes(cls, notesEl.value, card); });
     card.querySelector(".cremove").addEventListener("click", function () {
-      if (state.classes.length === 1) { setNotes(cls, "", card); cls.name = ""; nameEl.value = ""; notesEl.value = ""; saveClasses(); renderFinals(); return; }
-      state.classes.splice(state.classes.indexOf(cls), 1);
+      stopTimerQuietly(cls);
+      var at = state.classes.indexOf(cls);
+      state.classes.splice(at, 1);
+      if (!state.classes.length) state.classes.push(newClass());
       saveClasses(); renderClassList(); renderFinals();
     });
-    card.querySelector(".cquiz").addEventListener("click", function () { start(cls, false); });
+    card.querySelector(".cquiz").addEventListener("click", function () {
+      start(cls, false);
+      if ($("setupError").textContent) card.querySelector(".cfilestatus").textContent = $("setupError").textContent;
+    });
     card.querySelector(".topicsbox").addEventListener("toggle", function (e) { if (e.target.open) renderTopicEditor(card, cls); });
     card.querySelector(".cfile").addEventListener("change", function (e) {
       var f = e.target.files[0];
@@ -1018,19 +1042,22 @@
       readAnyFile(f, function (msg) { status.textContent = msg; }).then(function (res) {
         var text = res.text;
         if (!text.trim()) throw new Error("I couldn't find any readable text in that file. Try a clearer copy, or paste the text instead.");
+        var hadNotes = !!cls.notes.trim();
+        if (hadNotes) text = cls.notes.replace(/\s+$/, "") + "\n\n" + text; // add to what's already there
         notesEl.value = text;
         setNotes(cls, text, card);
         card.querySelector(".topicsbox").open = true;
         renderTopicEditor(card, cls);
         if (!cls.name.trim()) { cls.name = f.name.replace(/\.[^.]+$/, ""); nameEl.value = cls.name; saveClasses(); }
         var n = classTopics(cls).length;
-        status.textContent = "Loaded " + f.name + ": found " + n + " topic" + (n === 1 ? "" : "s") + ". " +
+        status.textContent = (hadNotes ? "Added " + f.name + " to this class. It now has " : "Loaded " + f.name + ": found ") +
+          n + " topic" + (n === 1 ? "" : "s") + ". " +
           (res.scanned ? res.scanned + (res.scanned === 1 ? " image was" : " images were") +
             " scanned for text, so there may be small mistakes. " : "") +
           "Check the topics below, then quiz this class.";
       }).catch(function (err) {
         status.textContent = err.message || "Something went wrong reading that file.";
-      });
+      }).then(function () { e.target.value = ""; }); // so picking the same file again still works
     });
     updateCardStatus(card, cls);
     return card;
@@ -1142,8 +1169,8 @@
     var sum = card.querySelector(".notessum");
     if (sum) sum.textContent = cls.notes.trim() ? "Notes · " + est.total + " topic" + (est.total === 1 ? "" : "s") + " (click to edit)" : "Notes";
     var tm = card.querySelector(".ctimer"), sl = studiedLine(cls);
-    tm.innerHTML = cls.notes.trim() ? timerButton(cls) + (sl ? '<span class="studied">' + sl + "</span>" : "") : "";
-    if (!cls.notes.trim()) { el.innerHTML = '<span class="muted">Add notes or slides to start.</span>'; return; }
+    tm.innerHTML = hasContent(cls) ? timerButton(cls) + (sl ? '<span class="studied">' + sl + "</span>" : "") : "";
+    if (!hasContent(cls)) { el.innerHTML = '<span class="muted">Add notes or slides to start.</span>'; return; }
     if (!est.asked) { el.innerHTML = '<span class="muted">' + est.total + " topics · not quizzed yet</span>"; return; }
     var pct = Math.round(est.pctKnown * 100);
     el.innerHTML = '<div class="minibar"><div style="width:' + pct + '%"></div></div>' +
@@ -1196,6 +1223,7 @@
     c.timerStart = null;
     c.paused = true;
   }
+  function stopTimerQuietly(c) { pauseTimer(c); c.paused = false; c.sessionMin = 0; }
   function timerAction(c, action) {
     if (action === "start" || action === "resume") {
       state.classes.forEach(function (o) { if (o !== c) pauseTimer(o); }); // only one class at a time
@@ -1246,7 +1274,7 @@
   function computePlan() {
     var notes = [], ready = [];
     state.classes.forEach(function (c) {
-      if (!c.notes.trim()) return;
+      if (!hasContent(c)) return;
       var est = estimateFor(c), d = daysUntil(c.exam), nm = "<strong>" + escapeHtml(className(c)) + "</strong>";
       if (!est.asked) notes.push("Quiz yourself on " + nm + " to add it to the plan.");
       else if (d === null) notes.push("Add an exam date for " + nm + " to add it to the plan.");
@@ -1598,9 +1626,14 @@
     var all = buildQuestions(topics, shuffle(indexes));
     if (!missedOnly && all.length < 3) {
       $("setupError").textContent = className(cls) + ": I couldn't build enough questions from these notes. Try the “Term: definition” format.";
+      if (!$("setup").classList.contains("hidden")) $("setupError").scrollIntoView({ block: "center" }); else showSection("setup");
       return;
     }
-    if (!all.length) return;
+    if (!all.length) {
+      var where = $("results").classList.contains("hidden") ? $("setupError") : $("summaryLine");
+      where.textContent = "I couldn't make quiz questions for those topics. Try fixing them under “Check topics.”";
+      return;
+    }
     var len = $("quizLength").value;
     var n = missedOnly || len === "all" ? all.length : Math.min(parseInt(len, 10), all.length);
     state.questions = all.slice(0, n);
@@ -1653,7 +1686,7 @@
       $("progressText").textContent = label + " · Matching round " + (state.index + 1) + " of " + totalR;
       $("progressBar").style.width = (state.index / totalR * 100) + "%";
       $("questionText").textContent = "Match each one to the right term.";
-      var answers = shuffle(round.map(function (j) { return state.questions[j].answer; }));
+      var answers = round.length > 1 ? shuffle(round.map(function (j) { return state.questions[j].answer; })) : null;
       round.forEach(function (j) {
         var q = state.questions[j];
         var row = document.createElement("div");
@@ -1661,7 +1694,7 @@
         row.innerHTML = '<div class="matchtext"></div><select class="matchsel"><option value="">Choose…</option></select><div class="matchfix"></div>';
         row.querySelector(".matchtext").textContent = q.short || q.prompt;
         var sel = row.querySelector(".matchsel");
-        answers.forEach(function (a) {
+        (answers || q.options).forEach(function (a) {
           var o = document.createElement("option");
           o.value = a; o.textContent = a;
           sel.appendChild(o);
@@ -1811,7 +1844,7 @@
   });
   $("sampleBtn").addEventListener("click", function () {
     // Keep the student's own classes; just add the samples that aren't there yet
-    var keep = state.classes.filter(function (c) { return c.notes.trim() || c.name.trim(); });
+    var keep = state.classes.filter(function (c) { return hasContent(c) || c.name.trim(); });
     var names = keep.map(function (c) { return c.name.trim().toLowerCase(); });
     SAMPLES.forEach(function (s) {
       if (names.indexOf(s.name.toLowerCase()) === -1) keep.push(newClass({ name: s.name, notes: s.notes, exam: isoDate(s.days) }));
@@ -1822,6 +1855,15 @@
     renderFinals();
   });
   $("backBtn").addEventListener("click", backToClasses);
+  // Leaving mid-quiz keeps the answers already given
+  $("exitQuizBtn").addEventListener("click", function () {
+    var answered = state.mode === "match"
+      ? state.rounds.slice(0, state.index + (state.answered ? 1 : 0)).reduce(function (n, r) { return n + r.length; }, 0)
+      : state.index + (state.answered ? 1 : 0);
+    saveClasses();
+    if (answered > 0) { state.questions = state.questions.slice(0, answered); showResults(); }
+    else backToClasses();
+  });
   $("backBtn").textContent = "See today & my finals plan →";
   $("retryBtn").addEventListener("click", function () { start(state.current, false); });
   $("missedBtn").addEventListener("click", function () { start(state.current, true); });
@@ -1872,6 +1914,8 @@
 
   // ---------- Start up ----------
   state.plan = loadPlanSettings();
+  state.plan.busy = state.plan.busy.filter(function (iso) { return daysUntil(iso) >= 0; });
+  savePlanSettings();
   $("maxHours").value = state.plan.maxHours;
   $("calTime").value = state.plan.calTime;
   $("missMin").value = $("missMin").defaultValue;
