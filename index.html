@@ -215,6 +215,14 @@
   .busyday { background: #fafafa; border-left-color: #b9c0cc; }
   .busytag { background: #fdecea; color: var(--bad); }
   .warnbox { background: #fff4e5; border: 1px solid #f0c27b; color: #7a4b00; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; font-size: 0.92rem; }
+  .jumpnav { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; position: sticky; top: 0; z-index: 5; background: var(--card); padding: 8px 0; }
+  .jumpnav a { text-decoration: none; color: var(--navy); font-weight: 600; font-size: 0.9rem; border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; background: #fff; }
+  .jumpnav a:hover { border-color: var(--navy); }
+  .jumpnav a.hidden { display: none; }
+  #todayWrap, #classList, #finalsWrap { scroll-margin-top: 56px; }
+  .notesbox { margin-top: 4px; }
+  .notessum { cursor: pointer; font-weight: 600; color: var(--navy); font-size: 0.92rem; padding: 4px 0; }
+  .notesbox[open] .notessum { margin-bottom: 6px; }
   .history { margin: 10px 0 6px; }
   .hrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.9rem; }
   .hrow .hlabel { width: 120px; color: var(--muted); flex-shrink: 0; }
@@ -262,13 +270,19 @@
     <div id="setup">
       <p>Add each class you're studying for. Upload slides or paste notes, set the exam date, and quiz yourself on each class. Your finals plan then shows how to split your study time between them.</p>
 
+      <nav class="jumpnav" aria-label="Jump to">
+        <a href="#todayWrap" id="jumpToday" class="hidden">Today</a>
+        <a href="#classList">My classes</a>
+        <a href="#finalsWrap">Finals plan</a>
+      </nav>
+
       <div id="todayWrap" class="todaybox hidden"></div>
 
       <div id="classList"></div>
 
       <div class="buttons" style="margin-top:4px;">
         <button id="addClassBtn" class="secondary">+ Add another class</button>
-        <button id="sampleBtn" class="secondary">Try sample classes</button>
+        <button id="sampleBtn" class="secondary">Add sample classes</button>
       </div>
       <div id="setupError" class="error"></div>
 
@@ -319,7 +333,7 @@
             </div>
             <div>
               <label for="calTime">Calendar start time</label>
-              <input type="time" id="calTime" value="18:00" autocomplete="off">
+              <input type="time" id="calTime" value="12:00" autocomplete="off">
             </div>
           </div>
           <div id="busyList" class="busylist"></div>
@@ -555,7 +569,7 @@
     var out = [];
     lines.forEach(function (l) {
       var prev = out[out.length - 1];
-      var looksLikeTerm = /^.{2,60}?\s*(?::|\s[-–—]\s)\s*.{8,}$/.test(l);
+      var looksLikeTerm = !!splitPair(l.replace(/^([-*•·▪◦‣>–—]+|\d+[.)])\s*/, ""));
       if (prev && !looksLikeTerm && !/[.!?:]$/.test(prev) && /^[a-z(]/.test(l)) out[out.length - 1] = prev + " " + l;
       else out.push(l);
     });
@@ -570,14 +584,47 @@
   }
 
   // ---------- Parse notes into topics ----------
+  // Split "Term: definition", "Term = definition" or "Term - definition".
+  // Only the first separator outside ( ) or [ ] counts, so "(ex: rent control)" stays in the definition.
+  function splitPair(line) {
+    var depth = 0;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      if (ch === "(" || ch === "[") { depth++; continue; }
+      if ((ch === ")" || ch === "]") && depth) { depth--; continue; }
+      if (depth) continue;
+      var isSep = ch === ":" || ch === "=" ||
+        ((ch === "-" || ch === "–" || ch === "—") && line[i - 1] === " " && line[i + 1] === " ");
+      if (!isSep) continue;
+      var term = line.slice(0, i).trim();
+      var def = line.slice(i + 1).replace(/^[\s:=>\-–—]+/, "").trim();
+      if (!term || term.length > 60 || term.split(/\s+/).length > 7 || def.length < 8) return null;
+      return { term: term, def: def };
+    }
+    return null;
+  }
+
+  // Slide headings like "Chapter 4 - Supply and Demand" or "Unit 3: Contracts" aren't study topics
+  var HEADING = /^(chapter|ch\.?|unit|module|lecture|week|section|part|lesson|topic|slide|exam|quiz|review)\s*[\dIVX]*\s*$/i;
+  function isTitleCase(text) {
+    var words = text.replace(/[.!?]$/, "").split(/\s+/);
+    return words.length <= 6 && !/[.!?]$/.test(text) && words.every(function (w) {
+      return /^[A-Z0-9&]/.test(w) || /^(and|or|of|the|a|an|in|on|for|to|vs\.?|with)$/i.test(w);
+    });
+  }
+  function isHeading(term, def) {
+    return HEADING.test(term) || (/\d/.test(term) && isTitleCase(def));
+  }
+
   function parseNotes(text) {
     var topics = [];
     text.split(/\r?\n/).forEach(function (raw) {
-      var line = raw.trim().replace(/^([-*•▪◦>]+|\d+[.)])\s*/, "").trim();
+      var line = raw.trim().replace(/^([-*•·▪◦‣>–—]+|\d+[.)])\s*/, "").trim();
       if (!line) return;
-      var m = line.match(/^(.{2,60}?)\s*(?::|\s[-–—]\s)\s*(.{8,})$/);
-      if (m && m[1].split(/\s+/).length <= 7) {
-        topics.push({ type: "pair", term: m[1].trim(), def: m[2].trim(), label: m[1].trim() + ": " + m[2].trim() });
+      var pair = splitPair(line);
+      if (pair) {
+        if (isHeading(pair.term, pair.def)) return;
+        topics.push({ type: "pair", term: pair.term, def: pair.def, label: pair.term + ": " + pair.def });
         return;
       }
       line.split(/(?<=[.!?])\s+/).forEach(function (s) {
@@ -589,12 +636,46 @@
   }
 
   // ---------- Build questions ----------
+  // Words that make weak blanks or obviously wrong choices
+  var FILLER = ("usually often tend tends rises rise falls fall happens happen creates create requires require measures measure " +
+    "means mean called known based related different important several various certain likely usual generally typically " +
+    "something someone things other others example examples legal ").split(" ");
+  function suffixOf(w) {
+    var m = w.toLowerCase().match(/(tion|sion|ment|ness|ity|ance|ence|ship|ism|ist|ics|ure|age|ing|ed|ly|er|or|al|ive|ous|able|ible|ic|s)$/);
+    return m ? m[1] : "";
+  }
+  function matchCase(word, like) {
+    if (/^[A-Z]{2,}$/.test(word)) return word; // keep acronyms
+    return /^[A-Z]/.test(like) ? word.charAt(0).toUpperCase() + word.slice(1) : word.toLowerCase();
+  }
+
   function buildQuestions(topics, indexes) {
     var terms = topics.filter(function (t) { return t.type === "pair"; }).map(function (t) { return t.term; });
-    var pool = [];
+    var glossary = {};
+    terms.forEach(function (t) { t.toLowerCase().split(/\s+/).forEach(function (w) { glossary[cleanWord(w)] = true; }); });
+
+    function topicText(t) { return t.type === "pair" ? t.term + " " + t.def : t.text; }
+    // How many topics use each word: words in every line ("price") make weak blanks,
+    // one-off examples ("insulin") make weak wrong answers
+    var freq = {};
     topics.forEach(function (t) {
-      (t.type === "pair" ? t.def : t.text).split(/\s+/).forEach(function (w) { if (isKeyword(w)) pool.push(cleanWord(w)); });
+      var seen = {};
+      topicText(t).split(/\s+/).forEach(function (w) {
+        var k = cleanWord(w).toLowerCase();
+        if (k && !seen[k]) { seen[k] = true; freq[k] = (freq[k] || 0) + 1; }
+      });
     });
+    var share = function (w) { return (freq[w.toLowerCase()] || 0) / Math.max(1, topics.length); };
+
+    // One list of distinct key words from all the notes
+    var pool = [], seenPool = {};
+    topics.forEach(function (t) {
+      (t.type === "pair" ? t.def : t.text).split(/\s+/).forEach(function (w) {
+        var c = cleanWord(w), k = c.toLowerCase();
+        if (isKeyword(w) && !seenPool[k] && FILLER.indexOf(k) === -1) { seenPool[k] = true; pool.push(c); }
+      });
+    });
+
     function distractors(answer, candidates, n) {
       var seen = {}; seen[answer.toLowerCase()] = true;
       var out = [];
@@ -604,16 +685,58 @@
       });
       return out;
     }
-    function cloze(sentence) {
-      var candidates = sentence.split(/\s+/).filter(isKeyword).map(cleanWord);
-      if (!candidates.length) return null;
-      candidates.sort(function (a, b) { return b.length - a.length; });
-      var answer = candidates[Math.floor(Math.random() * Math.min(2, candidates.length))];
-      var re = new RegExp("\\b" + answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b");
-      var wrong = distractors(answer, pool, 3);
-      if (wrong.length < 1) return null;
-      return { prompt: "Fill in the blank: " + sentence.replace(re, "_____"), short: sentence.replace(re, "_____"), answer: answer, options: shuffle([answer].concat(wrong)) };
+
+    // Blank the most "testable" word: glossary terms and concept nouns, not filler or adverbs
+    function answerScore(w) {
+      var lw = w.toLowerCase(), sc = Math.min(w.length, 12) / 4;
+      if (glossary[lw]) sc += 3;
+      var sh = share(w);
+      if (sh > 0.3) sc -= 4;             // appears almost everywhere, e.g. "price"
+      else if ((freq[lw] || 0) >= 2) sc += 1.5; // a recurring concept, e.g. "equilibrium"
+      if (/(tion|sion|ment|ness|ity|ance|ence|ship|ism|ics|ure|age)$/.test(lw)) sc += 2;
+      if (/ly$/.test(lw)) sc -= 4;
+      if (/(ed|ing)$/.test(lw)) sc -= 1;
+      if (FILLER.indexOf(lw) !== -1) sc -= 6;
+      return sc;
     }
+    // Wrong choices should look like the right one: same kind of word, similar length
+    function similarity(a, b) {
+      var sc = 0;
+      if (suffixOf(a) === suffixOf(b)) sc += 3;
+      if (/s$/i.test(a) === /s$/i.test(b)) sc += 1;
+      if (glossary[a.toLowerCase()] && glossary[b.toLowerCase()]) sc += 2;
+      if (keySet[b.toLowerCase()]) sc += 4;               // another topic's key idea
+      if ((freq[b.toLowerCase()] || 0) < 2 && !keySet[b.toLowerCase()]) sc -= 2; // one-off word like "insulin"
+      sc -= Math.abs(a.length - b.length) / 3;
+      if (/ly$/i.test(b) && !/ly$/i.test(a)) sc -= 4;
+      return sc + Math.random();
+    }
+
+    var keySet = {};
+    topics.forEach(function (t) {
+      var ws = (t.type === "pair" ? t.def : t.text).split(/\s+/).filter(isKeyword).map(cleanWord);
+      ws.sort(function (a, b) { return answerScore(b) - answerScore(a); });
+      if (ws[0] && answerScore(ws[0]) > 0) keySet[ws[0].toLowerCase()] = true;
+    });
+
+    function cloze(sentence) {
+      var words = sentence.split(/\s+/).filter(isKeyword).map(cleanWord);
+      if (!words.length) return null;
+      words.sort(function (a, b) { return answerScore(b) - answerScore(a); });
+      var answer = words[Math.random() < 0.75 || words.length < 2 ? 0 : 1];
+      if (answerScore(answer) < 0) return null;
+      var inSentence = {};
+      sentence.split(/\s+/).forEach(function (w) { inSentence[cleanWord(w).toLowerCase()] = true; });
+      var candidates = pool.filter(function (w) { return !inSentence[w.toLowerCase()]; })
+        .sort(function (a, b) { return similarity(answer, b) - similarity(answer, a); })
+        .slice(0, 6);
+      var wrong = shuffle(candidates).slice(0, 3).map(function (w) { return matchCase(w, answer); });
+      if (wrong.length < 1) return null;
+      var re = new RegExp("\\b" + answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b");
+      var blanked = sentence.replace(re, "_____");
+      return { prompt: "Fill in the blank: " + blanked, short: blanked, answer: answer, options: shuffle([answer].concat(wrong)) };
+    }
+
     var qs = [];
     indexes.forEach(function (i) {
       var t = topics[i], q = null;
@@ -672,7 +795,8 @@
         '<input type="file" class="cfile" accept=".pdf,.pptx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain"></div>' +
       '</div>' +
       '<p class="hint cfilestatus"></p>' +
-      '<textarea class="cnotes" placeholder="Or paste your notes here. Lines like  Term: definition  work best."></textarea>' +
+      '<details class="notesbox"' + (cls.notes.trim() ? "" : " open") + '><summary class="notessum"></summary>' +
+      '<textarea class="cnotes" placeholder="Or paste your notes here. Lines like  Term: definition  work best."></textarea></details>' +
       '<div class="ccfoot"><div class="cstatus"></div><button class="cquiz" type="button">Quiz this class</button></div>' +
       '<div class="ctimer"></div>';
     cls._card = card;
@@ -699,6 +823,7 @@
       readAnyFile(f).then(function (text) {
         if (!text.trim()) throw new Error("I couldn't find any text in that file. Slides that are only pictures can't be read, so paste the text instead.");
         notesEl.value = text;
+        card.querySelector(".notesbox").open = true;
         setNotes(cls, text, card);
         if (!cls.name.trim()) { cls.name = f.name.replace(/\.[^.]+$/, ""); nameEl.value = cls.name; saveClasses(); }
         var n = parseNotes(text).length;
@@ -722,6 +847,8 @@
   function updateCardStatus(card, cls) {
     var el = card.querySelector(".cstatus");
     var est = estimateFor(cls);
+    var sum = card.querySelector(".notessum");
+    if (sum) sum.textContent = cls.notes.trim() ? "Notes · " + est.total + " topic" + (est.total === 1 ? "" : "s") + " (click to edit)" : "Notes";
     var tm = card.querySelector(".ctimer"), sl = studiedLine(cls);
     tm.innerHTML = cls.notes.trim() ? timerButton(cls) + (sl ? '<span class="studied">' + sl + "</span>" : "") : "";
     if (!cls.notes.trim()) { el.innerHTML = '<span class="muted">Add notes or slides to start.</span>'; return; }
@@ -747,7 +874,7 @@
   function loadPlanSettings() {
     var p;
     try { p = JSON.parse(localStorage.getItem("ste-plan")) || {}; } catch (e) { p = {}; }
-    return { maxHours: p.maxHours > 0 ? p.maxHours : 3, busy: Array.isArray(p.busy) ? p.busy : [], calTime: p.calTime || "18:00" };
+    return { maxHours: p.maxHours > 0 ? p.maxHours : 3, busy: Array.isArray(p.busy) ? p.busy : [], calTime: p.calTime || "12:00" };
   }
   function savePlanSettings() { try { localStorage.setItem("ste-plan", JSON.stringify(state.plan)); } catch (e) {} }
 
@@ -813,7 +940,7 @@
   }
   function studiedLine(c) {
     var s = studiedMin(c);
-    if (s < 0.5 && !c.firstEst) return "";
+    if (s < 0.5) return ""; // nothing to show until you've actually studied
     var line = "Studied <strong>" + formatTime(s) + "</strong>";
     if (c.firstEst) {
       line += " · first estimate " + formatTime(c.firstEst);
@@ -873,17 +1000,28 @@
       // New material: topics you missed, then ones not quizzed yet
       var learn = est.missed.map(function (i) { return { i: i, min: est.s.miss, tag: "missed" }; })
         .concat(est.unasked.map(function (i) { return { i: i, min: est.unaskedMin, tag: "new" }; }));
+      // Aim for sessions of at least 45 min, so small workloads get done early instead of spread thin
+      var learnTotal = learn.reduce(function (t, it) { return t + it.min; }, 0);
+      var perDay = Math.min(cap, Math.max(45, learnTotal / learnDays.length));
+      var classLoad = {};
+      function room(d, min) { return (classLoad[d] || 0) + min <= perDay + 0.01 && days[d].load + min <= cap + 0.01; }
       learn.forEach(function (it) {
         it.label = est.topics[it.i].label;
-        var pinIso = c.planned[it.i], pin;
+        var pinIso = c.planned[it.i], pin, day;
         learnDays.forEach(function (d) { if (days[d].iso === pinIso) pin = d; });
-        var day;
-        if (pin !== undefined && days[pin].load + it.min <= cap) day = pin; // keep yesterday's plan stable
-        else {
-          var fits = learnDays.filter(function (d) { return days[d].load + it.min <= cap; });
+        // Earliest day with room; a topic can move earlier than planned, never later
+        for (var k = 0; k < learnDays.length; k++) {
+          var d = learnDays[k];
+          if (pin !== undefined && d > pin) break;
+          if (room(d, it.min)) { day = d; break; }
+        }
+        if (day === undefined && pin !== undefined && days[pin].load + it.min <= cap + 0.01) day = pin;
+        if (day === undefined) {
+          var fits = learnDays.filter(function (d) { return days[d].load + it.min <= cap + 0.01; });
           var pool = fits.length ? fits : learnDays;
           day = pool.reduce(function (b, d) { return days[d].load < days[b].load ? d : b; }, pool[0]);
         }
+        classLoad[day] = (classLoad[day] || 0) + it.min;
         c.planned[it.i] = days[day].iso;
         add(day, r, it);
       });
@@ -925,6 +1063,7 @@
   // ---------- Today ----------
   function renderToday(plan) {
     var wrap = $("todayWrap");
+    $("jumpToday").classList.toggle("hidden", !plan.ready.length);
     if (!plan.ready.length) { wrap.classList.add("hidden"); return; }
     wrap.classList.remove("hidden");
     var day = plan.days[0], todo = 0, done = 0, html = "";
@@ -1062,7 +1201,7 @@
   function exportCalendar() {
     var plan = state.lastPlan;
     if (!plan || !plan.ready.length) return;
-    var t = (state.plan.calTime || "18:00").split(":"), startMin = (+t[0]) * 60 + (+t[1] || 0);
+    var t = (state.plan.calTime || "12:00").split(":"), startMin = (+t[0]) * 60 + (+t[1] || 0);
     var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
     function esc(s) { return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n"); }
     function dt(iso, min) { return iso.replace(/-/g, "") + "T" + pad(Math.floor(min / 60)) + pad(min % 60) + "00"; }
@@ -1376,7 +1515,13 @@
     cards[cards.length - 1].querySelector(".cname").focus();
   });
   $("sampleBtn").addEventListener("click", function () {
-    state.classes = SAMPLES.map(function (s) { return newClass({ name: s.name, notes: s.notes, exam: isoDate(s.days) }); });
+    // Keep the student's own classes; just add the samples that aren't there yet
+    var keep = state.classes.filter(function (c) { return c.notes.trim() || c.name.trim(); });
+    var names = keep.map(function (c) { return c.name.trim().toLowerCase(); });
+    SAMPLES.forEach(function (s) {
+      if (names.indexOf(s.name.toLowerCase()) === -1) keep.push(newClass({ name: s.name, notes: s.notes, exam: isoDate(s.days) }));
+    });
+    state.classes = keep;
     saveClasses();
     renderClassList();
     renderFinals();
@@ -1399,7 +1544,7 @@
     state.plan.maxHours = v > 0 ? v : 3;
     savePlanSettings(); renderFinals();
   });
-  $("calTime").addEventListener("change", function () { state.plan.calTime = $("calTime").value || "18:00"; savePlanSettings(); });
+  $("calTime").addEventListener("change", function () { state.plan.calTime = $("calTime").value || "12:00"; savePlanSettings(); });
   $("addBusyBtn").addEventListener("click", function () {
     var v = $("busyDate").value;
     if (!v) return;
